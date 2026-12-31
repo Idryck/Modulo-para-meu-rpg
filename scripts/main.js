@@ -171,7 +171,9 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       saveDiary: function(event, target) { return this.saveDiary(event, target); },
       shareDiary: function(event, target) { return this.shareDiary(event, target); },
       deleteDiary: function(event, target) { return this.deleteDiary(event, target); },
-      closeDiary: function(event, target) { return this.closeDiary(event, target); }
+      closeDiary: function(event, target) { return this.closeDiary(event, target); },
+      insertImage: function(event, target) { return this.insertImage(event, target); },
+      toggleDrawing: function(event, target) { return this.toggleDrawing(event, target); }
     }
   };
 
@@ -190,12 +192,12 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       title: this.journal.name,
       format,
       formatLabel: ({stone:"Pedra",paper:"Papel",papyrus:"Papiro"})[format] ?? "Papel",
-      content: left ? plainText(left.text?.content ?? "") : "",
+      content: left?.text?.content ?? "",
       pageName: left?.name ?? "Conteúdo",
-      leftContent: left ? plainText(left.text?.content ?? "") : "",
+      leftContent: left?.text?.content ?? "",
       leftName: left?.name ?? "Página 1",
       leftNumber: this.pageIndex + 1,
-      rightContent: right ? plainText(right.text?.content ?? "") : "",
+      rightContent: right?.text?.content ?? "",
       rightName: right?.name ?? `Página ${this.pageIndex + 2}`,
       rightNumber: this.pageIndex + 2,
       pageIndex: this.pageIndex,
@@ -227,6 +229,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     await super._onRender(context, options);
     const root = this.element;
     this.#bindPageInputs();
+    this.#bindRichTools();
     if (context.format === "papyrus") {
       this.#animatePapyrus(root);
     }
@@ -361,22 +364,116 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     }
   }
 
+  #bindRichTools() {
+    const root = this.element;
+    if (!root || !canEdit(this.journal)) return;
+    const color = root.querySelector("[data-diary-color]");
+    const size = root.querySelector("[data-diary-size]");
+    color?.addEventListener("input", () => {
+      const editor = this._activeEditor ?? root.querySelector(".diary-content");
+      editor?.focus();
+      document.execCommand("foreColor", false, color.value);
+    });
+    size?.addEventListener("input", () => {
+      const editor = this._activeEditor ?? root.querySelector(".diary-content");
+      if (!editor) return;
+      editor.focus();
+      document.execCommand("fontSize", false, "7");
+      editor.querySelectorAll('font[size="7"]').forEach(node => {
+        node.removeAttribute("size");
+        node.style.fontSize = `${size.value}px`;
+      });
+      size.title = `Tamanho: ${size.value}px`;
+    });
+    root.querySelectorAll(".diary-content[contenteditable=true]").forEach(editor => {
+      editor.addEventListener("focus", () => { this._activeEditor = editor; });
+    });
+  }
+
+  async insertImage() {
+    if (!canEdit(this.journal)) return;
+    const editor = this._activeEditor ?? this.element?.querySelector(".diary-content");
+    if (!editor) return;
+    const picker = new FilePicker({ type: "image", current: "assets/" });
+    const selected = await picker.browse();
+    const src = selected?.files?.[0];
+    if (!src) return;
+    editor.focus();
+    document.execCommand("insertImage", false, src);
+    editor.querySelectorAll("img").forEach(img => {
+      img.style.maxWidth = "100%";
+      img.style.height = "auto";
+    });
+  }
+
+  toggleDrawing() {
+    if (!canEdit(this.journal)) return;
+    const editor = this._activeEditor ?? this.element?.querySelector(".diary-content");
+    if (!editor) return;
+    let canvas = editor.querySelector(".diary-drawing-layer");
+    if (canvas) {
+      if (canvas.dataset.active === "true") {
+        canvas.dataset.active = "false";
+        canvas.style.pointerEvents = "none";
+        canvas.style.cursor = "default";
+        this.element.querySelector('[data-action="toggleDrawing"]')?.classList.remove("active");
+        return;
+      }
+      canvas.dataset.active = "true";
+      canvas.style.pointerEvents = "auto";
+      canvas.style.cursor = "crosshair";
+    } else {
+      canvas = document.createElement("canvas");
+      canvas.className = "diary-drawing-layer";
+      canvas.dataset.active = "true";
+      const rect = editor.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.round(rect.width * dpr));
+      canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      canvas.style.width = `${rect.width}px`;
+      canvas.style.height = `${rect.height}px`;
+      canvas.style.pointerEvents = "auto";
+      canvas.style.cursor = "crosshair";
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      let drawing = false;
+      const point = event => {
+        const box = canvas.getBoundingClientRect();
+        return { x: event.clientX - box.left, y: event.clientY - box.top };
+      };
+      canvas.addEventListener("pointerdown", event => {
+        drawing = true; canvas.setPointerCapture(event.pointerId);
+        const p = point(event); ctx.beginPath(); ctx.moveTo(p.x,p.y);
+      });
+      canvas.addEventListener("pointermove", event => {
+        if (!drawing) return;
+        const p = point(event); ctx.strokeStyle = this.element.querySelector("[data-diary-color]")?.value ?? "#30271d";
+        ctx.lineWidth = Number(this.element.querySelector("[data-diary-size]")?.value ?? 3);
+        ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineTo(p.x,p.y); ctx.stroke();
+      });
+      canvas.addEventListener("pointerup", () => { drawing = false; });
+      canvas.addEventListener("pointercancel", () => { drawing = false; });
+      editor.append(canvas);
+    }
+    this.element.querySelector('[data-action="toggleDrawing"]')?.classList.add("active");
+  }
+
   async #paginateOverflow(input) {
     if (!input.isConnected || input.scrollHeight <= input.clientHeight + 2) return;
     const isLeft = input.classList.contains("diary-content-left");
     const pageIndex = this.pageIndex + (isLeft ? 0 : 1);
-    const original = input.value;
+    const original = input.innerText;
     const words = original.split(/(?<=\s)/);
     let low = 0, high = words.length;
     while (low < high) {
       const mid = Math.ceil((low + high) / 2);
-      input.value = words.slice(0, mid).join("");
+      input.textContent = words.slice(0, mid).join("");
       if (input.scrollHeight <= input.clientHeight + 2) low = mid;
       else high = mid - 1;
     }
     let keep = words.slice(0, low).join("");
     let overflow = words.slice(low).join("");
-    input.value = original;
+    input.textContent = original;
     if (!overflow) return;
     // Evita deixar uma palavra isolada invisível no fim da página.
     const lastBreak = keep.lastIndexOf(" ");
@@ -410,10 +507,26 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     const pages = this.journal.pages.contents;
     const updates = [];
     if (pages[this.pageIndex] && leftInput) {
-      updates.push(pages[this.pageIndex].update({ "text.content": textToHTML(leftInput.value) }));
+      leftInput.querySelectorAll("canvas.diary-drawing-layer").forEach(canvas => {
+        const image = document.createElement("img");
+        image.src = canvas.toDataURL("image/png");
+        image.alt = "Desenho";
+        image.style.maxWidth = "100%";
+        image.style.height = "auto";
+        canvas.replaceWith(image);
+      });
+      updates.push(pages[this.pageIndex].update({ "text.content": leftInput.innerHTML }));
     }
     if (pages[this.pageIndex + 1] && rightInput) {
-      updates.push(pages[this.pageIndex + 1].update({ "text.content": textToHTML(rightInput.value) }));
+      rightInput.querySelectorAll("canvas.diary-drawing-layer").forEach(canvas => {
+        const image = document.createElement("img");
+        image.src = canvas.toDataURL("image/png");
+        image.alt = "Desenho";
+        image.style.maxWidth = "100%";
+        image.style.height = "auto";
+        canvas.replaceWith(image);
+      });
+      updates.push(pages[this.pageIndex + 1].update({ "text.content": rightInput.innerHTML }));
     }
     await Promise.all(updates);
   }

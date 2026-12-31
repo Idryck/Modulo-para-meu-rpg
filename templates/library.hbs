@@ -1,0 +1,37 @@
+<div class="diary-library">
+  <header class="diary-library-heading">
+    <div>
+      <h2>Seus registros</h2>
+      <p>Relatos, descobertas e memórias da campanha.</p>
+    </div>
+    <button type="button" data-action="createDiary" class="diary-primary">
+      <i class="fa-solid fa-plus"></i> Novo diário
+    </button>
+  </header>
+
+  {{#if entries.length}}
+    <div class="diary-library-list">
+      {{#each entries as |entry|}}
+        <button type="button" class="diary-library-item" data-action="openDiary" data-entry-id="{{entry.id}}">
+          <span class="diary-item-icon diary-format-{{entry.format}}">
+            {{#if (eq entry.format "stone")}}<i class="fa-solid fa-monument"></i>
+            {{else if (eq entry.format "papyrus")}}<i class="fa-solid fa-scroll"></i>
+            {{else}}<i class="fa-solid fa-book-open"></i>{{/if}}
+          </span>
+          <span class="diary-item-details">
+            <strong>{{entry.name}}</strong>
+            <small>{{entry.formatLabel}} · {{entry.creator}}</small>
+          </span>
+          <i class="fa-solid fa-chevron-right diary-item-arrow"></i>
+        </button>
+      {{/each}}
+    </div>
+  {{else}}
+    <div class="diary-empty">
+      <i class="fa-solid fa-book-open"></i>
+      <h3>Nenhum diário por aqui</h3>
+      <p>Crie seu primeiro diário e escolha como ele será apresentado.</p>
+      <button type="button" data-action="createDiary" class="diary-primary">Criar meu diário</button>
+    </div>
+  {{/if}}
+</div>

@@ -25,6 +25,7 @@
       <div class="diary-papyrus-rod diary-papyrus-rod-top"></div>
       <div class="diary-papyrus-sheet">
         <h3>{{pageName}}</h3>
+        <canvas class="diary-papyrus-mesh" aria-hidden="true"></canvas>
         <textarea class="diary-content" {{#unless editable}}readonly{{/unless}} placeholder="Escreva sobre o que precisa ser lembrado...">{{content}}</textarea>
       </div>
       <div class="diary-papyrus-rod diary-papyrus-rod-bottom"></div>

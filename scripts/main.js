@@ -26,81 +26,92 @@ function textToHTML(text = "") {
     .join("");
 }
 
-function isDiary(entry) {
-  return entry.getFlag(MODULE_ID, "isDiary") === true;
+const LEVEL = { NONE: 0, VIEWER: 1, EDITOR: 2, OWNER: 3 };
+const pendingRequests = new Map();
+
+function isDiary(entry) { return entry instanceof DiaryRecord; }
+function canRead(entry) { return entry?.permissionFor(game.user.id) >= LEVEL.VIEWER || game.user.isGM; }
+function canEdit(entry) { return entry?.permissionFor(game.user.id) >= LEVEL.EDITOR || game.user.isGM; }
+
+function rpc(action, data = {}) {
+  return new Promise((resolve, reject) => {
+    const requestId = foundry.utils.randomID();
+    const timer = window.setTimeout(() => {
+      pendingRequests.delete(requestId);
+      reject(new Error("O Mestre não respondeu à solicitação."));
+    }, 15000);
+    pendingRequests.set(requestId, { resolve, reject, timer });
+    game.socket.emit(`module.${MODULE_ID}`, { action, requestId, userId: game.user.id, ...data });
+  });
 }
 
-function canRead(entry) {
-  return entry.testUserPermission(game.user, CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER);
+class DiaryPage {
+  constructor(record, data) { this.record = record; Object.assign(this, foundry.utils.deepClone(data)); }
+  async update(changes) {
+    if (changes.name !== undefined) this.name = changes.name;
+    if (changes["text.content"] !== undefined) this.text.content = changes["text.content"];
+    await this.record.persist();
+    return this;
+  }
 }
 
-function canEdit(entry) {
-  return entry.testUserPermission(game.user, CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER);
+class DiaryRecord {
+  constructor(data) {
+    this.id = data.id; this.name = data.name; this.format = data.format;
+    this.creatorId = data.creatorId; this.createdAt = data.createdAt;
+    this.ownership = foundry.utils.deepClone(data.ownership ?? {});
+    this.pages = { contents: (data.pages ?? []).map(page => new DiaryPage(this, page)) };
+    this.pages.size = this.pages.contents.length;
+    this.author = game.users.get(this.creatorId) ?? { name: "Desconhecido" };
+  }
+  getFlag(_scope, key) { return key === "format" ? this.format : key === "isDiary" ? true : undefined; }
+  permissionFor(userId) { return Number(this.ownership[userId] ?? LEVEL.NONE); }
+  testUserPermission(user, level) { return this.permissionFor(user.id) >= level; }
+  toJSON() {
+    return { id:this.id, name:this.name, format:this.format, creatorId:this.creatorId,
+      createdAt:this.createdAt, ownership:this.ownership,
+      pages:this.pages.contents.map(p => ({name:p.name,text:{content:p.text?.content ?? ""}})) };
+  }
+  async persist() {
+    const data = await rpc("save", { diary: this.toJSON() });
+    if (data?.diary) this.apply(data.diary);
+  }
+  apply(data) {
+    this.name=data.name; this.format=data.format; this.ownership=foundry.utils.deepClone(data.ownership);
+    this.pages.contents=(data.pages ?? []).map(p=>new DiaryPage(this,p)); this.pages.size=this.pages.contents.length;
+  }
+  async createEmbeddedDocuments(_type, pages) {
+    const added=pages.map(p=>new DiaryPage(this,p));
+    this.pages.contents.push(...added); this.pages.size=this.pages.contents.length;
+    await this.persist(); return added;
+  }
+  async update(changes) {
+    if (changes.ownership) this.ownership=foundry.utils.deepClone(changes.ownership);
+    if (changes.name) this.name=changes.name;
+    await rpc("permissions", { diaryId:this.id, ownership:this.ownership, name:this.name });
+  }
+  async delete() { await rpc("delete", { diaryId:this.id }); }
+}
+
+function allDiaries() {
+  const data=game.settings.get(MODULE_ID,"database") ?? {diaries:{}};
+  return Object.values(data.diaries ?? {}).map(d=>new DiaryRecord(d));
 }
 
 async function createDiary() {
   const DialogV2 = foundry.applications.api.DialogV2;
   const result = await DialogV2.input({
     window: { title: "Criar novo diário" },
-    content: `
-      <div class="diary-create-form">
-        <label>Nome do diário
-          <input type="text" name="diaryName" placeholder="Diário de aventuras" required autofocus>
-        </label>
-        <label>Material
-          <select name="format">
-            <option value="stone">Pedra — bloco único</option>
-            <option value="paper" selected>Papel — livro com páginas</option>
-            <option value="papyrus">Papiro — pergaminho vertical</option>
-          </select>
-        </label>
-        <p class="hint">O Mestre poderá visualizar todos os diários. Por padrão, este diário será privado para você e para o Mestre.</p>
-      </div>`,
-    ok: {
-      label: "Criar diário",
-      callback: (_event, button) => ({
-        name: button.form.elements.diaryName.value.trim(),
-        format: button.form.elements.format.value
-      })
-    }
+    content: `<div class="diary-create-form">
+      <label>Nome do diário<input type="text" name="diaryName" placeholder="Diário de aventuras" required></label>
+      <label>Material<select name="format"><option value="stone">Pedra — bloco único</option><option value="paper" selected>Papel — livro com páginas</option><option value="papyrus">Papiro — pergaminho vertical</option></select></label>
+      <p class="hint">O diário será criado como privado. Você poderá compartilhar com outros jogadores.</p>
+    </div>`,
+    ok:{label:"Criar diário",callback:(_event,button)=>({name:button.form.elements.diaryName.value.trim(),format:button.form.elements.format.value})}
   });
   if (!result?.name) return;
-  if (!game.user.isGM && !game.user.can("JOURNAL_CREATE")) {
-    game.socket.emit(`module.${MODULE_ID}`, {
-      action: "createDiary",
-      userId: game.user.id,
-      name: result.name,
-      format: result.format
-    });
-    ui.notifications.info("Pedido de criação enviado ao Mestre.");
-    return;
-  }
-  const ownership = { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, [game.user.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER };
-  const pageName = result.format === "paper" ? "Página 1" : "Conteúdo";
-  const journal = await JournalEntry.create({
-    name: result.name,
-    ownership,
-    pages: result.format === "paper" ? [
-      { name: "Página 1", type: "text", text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } },
-      { name: "Página 2", type: "text", text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }
-    ] : [{
-      name: pageName,
-      type: "text",
-      text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }
-    }],
-    flags: {
-      [MODULE_ID]: {
-        isDiary: true,
-        format: result.format,
-        creatorId: game.user.id,
-        createdAt: Date.now()
-      }
-    }
-  });
-  if (journal) {
-    ui.notifications.info(`Diário "${journal.name}" criado.`);
-    new DiaryApplication(journal).render({ force: true });
-  }
+  const data=await rpc("create",{name:result.name,format:result.format});
+  if (data?.diary) { ui.notifications.info(`Diário "${data.diary.name}" criado.`); new DiaryApplication(new DiaryRecord(data.diary)).render({force:true}); }
 }
 
 class DiaryLibraryApplication extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
@@ -120,14 +131,13 @@ class DiaryLibraryApplication extends foundry.applications.api.HandlebarsApplica
   };
 
   async _prepareContext() {
-    const entries = game.journal.contents
-      .filter(entry => isDiary(entry) && canRead(entry))
+    const entries = allDiaries().filter(entry => canRead(entry))
       .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
       .map(entry => ({
         id: entry.id,
         name: entry.name,
-        format: entry.getFlag(MODULE_ID, "format") ?? "paper",
-        formatLabel: ({stone:"Pedra",paper:"Papel",papyrus:"Papiro"})[entry.getFlag(MODULE_ID, "format")] ?? "Papel",
+        format: entry.format ?? "paper",
+        formatLabel: ({stone:"Pedra",paper:"Papel",papyrus:"Papiro"})[entry.format] ?? "Papel",
         creator: entry.author?.name ?? "Desconhecido",
         editable: canEdit(entry)
       }));
@@ -140,7 +150,7 @@ class DiaryLibraryApplication extends foundry.applications.api.HandlebarsApplica
   }
 
   static async #openDiary(_event, target) {
-    const entry = game.journal.get(target.dataset.entryId);
+    const entry = allDiaries().find(item => item.id === target.dataset.entryId);
     if (!entry || !isDiary(entry) || !canRead(entry)) {
       ui.notifications.warn("Você não tem acesso a este diário.");
       return;
@@ -183,7 +193,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
 
   async _prepareContext() {
     const pages = this.journal.pages.contents;
-    const format = this.journal.getFlag(MODULE_ID, "format") ?? "paper";
+    const format = this.journal.format ?? "paper";
     const left = pages[this.pageIndex] ?? null;
     const right = pages[this.pageIndex + 1] ?? null;
     const previousRight = pages[this.pageIndex - 1] ?? null;
@@ -347,7 +357,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
   }
 
   #bindPageInputs() {
-    if (!canEdit(this.journal) || this.journal.getFlag(MODULE_ID, "format") !== "paper") return;
+    if (!canEdit(this.journal) || this.journal.format !== "paper") return;
     for (const input of this.element?.querySelectorAll(".diary-content-left, .diary-content-right") ?? []) {
       if (input.dataset.autoPageBound) continue;
       input.dataset.autoPageBound = "true";
@@ -732,12 +742,12 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
 
   async shareDiary() {
     if (!canEdit(this.journal)) return;
-    const users = game.users.filter(user => !user.isGM && user.id !== game.user.id);
+    const users = game.users.filter(user => !user.isGM && user.id !== this.journal.creatorId);
     if (!users.length) {
       ui.notifications.info("Não há outros jogadores nesta mesa.");
       return;
     }
-    const choices = users.map(user => `<label class="diary-share-user"><input type="checkbox" name="shareUser" value="${user.id}" ${this.journal.testUserPermission(user, CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER) ? "checked" : ""}><span>${foundry.utils.escapeHTML(user.name)}</span></label>`).join("");
+    const choices = users.map(user => `<label class="diary-share-user"><input type="checkbox" name="shareUser" value="${user.id}" ${this.journal.permissionFor(user.id) >= LEVEL.VIEWER ? "checked" : ""}><span>${foundry.utils.escapeHTML(user.name)}</span></label>`).join("");
     const DialogV2 = foundry.applications.api.DialogV2;
     const selected = await DialogV2.prompt({
       window: { title: "Compartilhar diário" },
@@ -754,7 +764,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
         ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER
         : CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE;
     }
-    ownership[game.user.id] = CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER;
+    ownership[this.journal.creatorId] = LEVEL.OWNER;
     await this.journal.update({ ownership });
     ui.notifications.info("Permissões do diário atualizadas.");
   }
@@ -774,7 +784,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
   }
 
   async closeDiary() {
-    const format = this.journal.getFlag(MODULE_ID, "format");
+    const format = this.journal.format;
     if (format === "papyrus") {
       this.element?.querySelector(".diary-papyrus")?.classList.add("is-rolling");
       await new Promise(resolve => window.setTimeout(resolve, 500));
@@ -788,10 +798,10 @@ Hooks.once("init", () => {
   log("Módulo inicializado.");
 });
 
-Hooks.on("renderJournalDirectory", (_app, html) => {
+Hooks.on("renderSidebarTab", (_app, html) => {
   const root = getRoot(html);
   if (!root || root.querySelector("[data-diary-library-button]")) return;
-  const header = root.querySelector(".header-actions") ?? root.querySelector(".directory-header");
+  const header = root.querySelector(".directory-header") ?? root.querySelector(".header-actions");
   if (!header) return;
   const button = document.createElement("button");
   button.type = "button";
@@ -804,36 +814,52 @@ Hooks.on("renderJournalDirectory", (_app, html) => {
 
 Hooks.once("ready", () => {
   game.socket.on(`module.${MODULE_ID}`, async payload => {
-    if (!game.user.isGM || payload?.action !== "createDiary") return;
-    const creator = game.users.get(payload.userId);
-    if (!creator || creator.isGM || !String(payload.name ?? "").trim()) return;
+    if (payload?.action === "response") {
+      if (payload.to !== game.user.id) return;
+      const pending=pendingRequests.get(payload.requestId);
+      if (!pending) return;
+      window.clearTimeout(pending.timer); pendingRequests.delete(payload.requestId);
+      if (payload.ok) pending.resolve(payload.data); else pending.reject(new Error(payload.error ?? "Operação recusada."));
+      return;
+    }
+    if (!game.user.isGM || !payload?.requestId) return;
+    const respond=(ok,data,error)=>game.socket.emit(`module.${MODULE_ID}`,{action:"response",to:payload.userId,requestId:payload.requestId,ok,data,error});
     try {
-      await JournalEntry.create({
-        name: String(payload.name).trim().slice(0, 120),
-        ownership: {
-          default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,
-          [creator.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER
-        },
-        pages: payload.format === "paper" ? [
-          { name: "Página 1", type: "text", text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } },
-          { name: "Página 2", type: "text", text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }
-        ] : [{
-          name: "Conteúdo",
-          type: "text",
-          text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }
-        }],
-        flags: {
-          [MODULE_ID]: {
-            isDiary: true,
-            format: ["stone", "paper", "papyrus"].includes(payload.format) ? payload.format : "paper",
-            creatorId: creator.id,
-            createdAt: Date.now()
-          }
-        }
-      });
-      ui.notifications.info(`Diário criado para ${creator.name}.`);
-    } catch (error) {
-      console.error("[Diário de Aventuras] Falha ao criar diário solicitado:", error);
+      const db=foundry.utils.deepClone(game.settings.get(MODULE_ID,"database") ?? {diaries:{}});
+      db.diaries ??= {};
+      const actor=game.users.get(payload.userId);
+      if (!actor) throw new Error("Jogador não encontrado.");
+      let diary;
+      if (payload.action==="create") {
+        if (!String(payload.name??"").trim()) throw new Error("Nome inválido.");
+        const id=foundry.utils.randomID(), format=["stone","paper","papyrus"].includes(payload.format)?payload.format:"paper";
+        diary={id,name:String(payload.name).trim().slice(0,120),format,creatorId:actor.id,createdAt:Date.now(),
+          ownership:{[actor.id]:LEVEL.OWNER},pages:format==="paper"?[
+            {name:"Página 1",text:{content:"<p></p>"}},{name:"Página 2",text:{content:"<p></p>"}}
+          ]:[{name:"Conteúdo",text:{content:"<p></p>"}}]};
+        db.diaries[id]=diary;
+      } else {
+        diary=db.diaries[payload.diary?.id ?? payload.diaryId];
+        if (!diary) throw new Error("Diário não encontrado.");
+        const level=Number(diary.ownership?.[actor.id]??LEVEL.NONE);
+        if (payload.action==="save") {
+          if (!actor.isGM && level<LEVEL.EDITOR) throw new Error("Você não tem permissão para editar este diário.");
+          if (payload.diary.creatorId!==diary.creatorId) throw new Error("Proprietário inválido.");
+          diary.pages=payload.diary.pages; diary.name=payload.diary.name; diary.format=payload.diary.format;
+        } else if (payload.action==="permissions") {
+          if (!actor.isGM && level<LEVEL.OWNER) throw new Error("Somente o proprietário pode alterar permissões.");
+          diary.ownership=payload.ownership;
+          if (payload.name) diary.name=payload.name;
+        } else if (payload.action==="delete") {
+          if (!actor.isGM && level<LEVEL.OWNER) throw new Error("Somente o proprietário pode excluir este diário.");
+          delete db.diaries[payload.diaryId]; diary=null;
+        } else throw new Error("Operação desconhecida.");
+      }
+      await game.settings.set(MODULE_ID,"database",db);
+      respond(true,diary?{diary}: {deleted:true});
+    } catch(error) {
+      console.error("[Diário de Aventuras] Operação recusada:",error);
+      respond(false,null,error.message);
     }
   });
   game.modules.get(MODULE_ID).api = {
@@ -841,5 +867,5 @@ Hooks.once("ready", () => {
     createDiary,
     DiaryApplication
   };
-  log("Pronto. Use o botão Diários na aba de Diários do Foundry.");
+  log("Pronto. Biblioteca própria de diários carregada.");
 });

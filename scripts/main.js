@@ -320,6 +320,97 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     ui.notifications.info("Diário salvo.");
   }
 
+  #drawPageTexture(ctx, width, height, text, pageNumber, back = false) {
+    const base = ctx.createLinearGradient(0, 0, width, 0);
+    base.addColorStop(0, back ? "#d2bd96" : "#dfd0ae");
+    base.addColorStop(.12, "#f7eed9");
+    base.addColorStop(1, back ? "#f6ecd4" : "#eadbb9");
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "#705333";
+    ctx.font = "bold 17px Georgia";
+    ctx.fillText(`Página ${pageNumber}`, 24, 34);
+    ctx.strokeStyle = "#d4c3a2";
+    ctx.beginPath(); ctx.moveTo(22, 45); ctx.lineTo(width - 22, 45); ctx.stroke();
+    ctx.fillStyle = "#493820";
+    ctx.font = "15px Georgia";
+    const words = String(text ?? "").split(/\\s+/);
+    let line = "", y = 72;
+    for (const word of words) {
+      const candidate = line ? line + " " + word : word;
+      if (ctx.measureText(candidate).width > width - 48 && line) {
+        ctx.fillText(line, 24, y); line = word; y += 25;
+        if (y > height - 28) break;
+      } else line = candidate;
+    }
+    if (line && y <= height - 28) ctx.fillText(line, 24, y);
+    ctx.fillStyle = "#9d8b6e";
+    ctx.font = "12px Georgia";
+    ctx.fillText(String(pageNumber), width - 34, height - 12);
+  }
+
+  #animateMeshPage(book, frontText, backText, frontNumber, backNumber) {
+    const canvas = book.querySelector(".diary-flip-canvas");
+    if (!canvas) return Promise.resolve();
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(160, Math.round(rect.width));
+    const height = Math.max(260, Math.round(rect.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = width * dpr; canvas.height = height * dpr;
+    const ctx = canvas.getContext("2d");
+    const front = document.createElement("canvas"), back = document.createElement("canvas");
+    front.width = back.width = width * dpr;
+    front.height = back.height = height * dpr;
+    const fctx = front.getContext("2d"), bctx = back.getContext("2d");
+    fctx.scale(dpr, dpr); bctx.scale(dpr, dpr);
+    this.#drawPageTexture(fctx, width, height, frontText, frontNumber);
+    this.#drawPageTexture(bctx, width, height, backText, backNumber, true);
+    const columns = 24, rows = 18, duration = 950, started = performance.now();
+    const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2,3)/2;
+    return new Promise(resolve => {
+      const frame = now => {
+        const p = Math.min(1, (now - started) / duration), theta = ease(p) * Math.PI;
+        const cos = Math.cos(theta), sin = Math.sin(theta);
+        ctx.setTransform(dpr,0,0,dpr,0,0);
+        ctx.clearRect(0,0,width,height);
+        const points=[];
+        for(let row=0;row<=rows;row++) for(let col=0;col<=columns;col++) {
+          const u=col/columns,v=row/rows,curl=Math.sin(u*Math.PI);
+          points.push({
+            x:width/2+(u-.5)*width*cos+curl*sin*width*.13,
+            y:v*height+curl*sin*Math.sin(v*Math.PI)*18,
+            u,v
+          });
+        }
+        const texture=cos>=0?front:back;
+        for(let row=0;row<rows;row++) for(let col=0;col<columns;col++) {
+          const a=points[row*(columns+1)+col],b=points[row*(columns+1)+col+1];
+          const cc=points[(row+1)*(columns+1)+col],d=points[(row+1)*(columns+1)+col+1];
+          for(const tri of [[a,b,cc],[b,d,cc]]) {
+            const [p1,p2,p3]=tri,sx=[p1.u*width,p2.u*width,p3.u*width],sy=[p1.v*height,p2.v*height,p3.v*height];
+            const det=sx[0]*(sy[1]-sy[2])+sx[1]*(sy[2]-sy[0])+sx[2]*(sy[0]-sy[1]);
+            if(Math.abs(det)<.001) continue;
+            const A=(p1.x*(sy[1]-sy[2])+p2.x*(sy[2]-sy[0])+p3.x*(sy[0]-sy[1]))/det;
+            const C=(p1.x*(sx[2]-sx[1])+p2.x*(sx[0]-sx[2])+p3.x*(sx[1]-sx[0]))/det;
+            const E=(p1.y*(sy[1]-sy[2])+p2.y*(sy[2]-sy[0])+p3.y*(sy[0]-sy[1]))/det;
+            const F=(p1.y*(sx[2]-sx[1])+p2.y*(sx[0]-sx[2])+p3.y*(sx[1]-sx[0]))/det;
+            const G=p1.x-A*sx[0]-C*sy[0],H=p1.y-E*sx[0]-F*sy[0];
+            ctx.save();ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.lineTo(p3.x,p3.y);ctx.closePath();ctx.clip();
+            ctx.setTransform(dpr*A,dpr*E,dpr*C,dpr*F,dpr*G,dpr*H);
+            ctx.drawImage(texture,0,0,width,height);ctx.restore();
+          }
+        }
+        const shadow=ctx.createLinearGradient(width*.3,0,width*.75,0);
+        shadow.addColorStop(0,"rgba(35,22,10,0)");
+        shadow.addColorStop(.5,`rgba(35,22,10,${.08+Math.abs(sin)*.2})`);
+        shadow.addColorStop(1,"rgba(35,22,10,0)");
+        ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=shadow;ctx.fillRect(0,0,width,height);
+        if(p<1) requestAnimationFrame(frame); else resolve();
+      };
+      requestAnimationFrame(frame);
+    });
+  }
+
   async turnSpread(direction) {
     if (this._turnBusy) return;
     const nextIndex = direction === "next" ? this.pageIndex + 2 : this.pageIndex - 2;
@@ -337,21 +428,16 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     const pages = this.journal.pages.contents;
     const frontPage = direction === "next" ? pages[this.pageIndex + 1] : pages[this.pageIndex];
     const backPage = direction === "next" ? pages[this.pageIndex + 2] : pages[this.pageIndex - 1];
-    const leaf = book.querySelector(".diary-flip-leaf");
-    const front = leaf?.querySelector(".diary-flip-front .diary-flip-text");
-    const back = leaf?.querySelector(".diary-flip-back .diary-flip-text");
-    if (front) front.textContent = plainText(frontPage?.text?.content ?? "");
-    if (back) back.textContent = plainText(backPage?.text?.content ?? "");
-    // A animação precisa terminar antes de renderizar novamente o ApplicationV2.
-    // Re-renderizar aqui destruiria o elemento que está animando e a folha nunca seria vista virando.
     book.classList.remove("turn-next", "turn-previous");
     book.classList.add(direction === "next" ? "turn-next" : "turn-previous");
-    leaf?.classList.remove("is-flipping");
-    void leaf?.offsetWidth;
-    leaf?.classList.add("is-flipping");
-
     try {
-      await new Promise(resolve => window.setTimeout(resolve, 950));
+      await this.#animateMeshPage(
+        book,
+        plainText(frontPage?.text?.content ?? ""),
+        plainText(backPage?.text?.content ?? ""),
+        direction === "next" ? this.pageIndex + 2 : this.pageIndex + 1,
+        direction === "next" ? this.pageIndex + 3 : this.pageIndex
+      );
       this.pageIndex = nextIndex;
       await this.#refresh();
     } finally {

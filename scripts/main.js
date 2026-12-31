@@ -259,7 +259,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     const isLeft = input.classList.contains("diary-content-left");
     const pageIndex = this.pageIndex + (isLeft ? 0 : 1);
     const original = input.value;
-    const words = original.split(/(?<=\\s)/);
+    const words = original.split(/(?<=\s)/);
     let low = 0, high = words.length;
     while (low < high) {
       const mid = Math.ceil((low + high) / 2);

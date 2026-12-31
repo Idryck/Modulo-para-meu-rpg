@@ -48,16 +48,7 @@
         </article>
       </div>
 
-      <div class="diary-flip-leaf {{#if turning}}is-flipping{{/if}}">
-        <div class="diary-flip-face diary-flip-front">
-          <span class="diary-flip-text">{{flipFront}}</span>
-          <span class="diary-flip-number">{{flipFrontNumber}}</span>
-        </div>
-        <div class="diary-flip-face diary-flip-back">
-          <span class="diary-flip-text">{{flipBack}}</span>
-          <span class="diary-flip-number">{{flipBackNumber}}</span>
-        </div>
-      </div>
+      <canvas class="diary-flip-canvas" aria-hidden="true"></canvas>
     </section>
   {{/if}}
 

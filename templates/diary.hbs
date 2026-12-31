@@ -12,12 +12,20 @@
       <button type="button" data-action="closeDiary" title="Fechar"><i class="fa-solid fa-xmark"></i></button>
     </div>
   </header>
+  {{#if editable}}
+    <nav class="diary-rich-toolbar" aria-label="Ferramentas de edição">
+      <button type="button" data-action="insertImage" title="Inserir imagem"><i class="fa-regular fa-image"></i> Imagem</button>
+      <label title="Cor da letra">Cor <input type="color" data-diary-color value="#493820"></label>
+      <label title="Tamanho da letra">Tamanho <input type="range" data-diary-size min="10" max="40" value="16"><output>16 px</output></label>
+      <button type="button" data-action="toggleDrawing" title="Desenhar com o mouse"><i class="fa-solid fa-pencil"></i> Desenhar</button>
+    </nav>
+  {{/if}}
 
   {{#if (eq format "stone")}}
     <section class="diary-stone">
       <div class="diary-stone-inscription">
         <div class="diary-stone-heading">{{pageName}}</div>
-        <textarea class="diary-content" {{#unless editable}}readonly{{/unless}} placeholder="Grave aqui suas palavras...">{{content}}</textarea>
+        <div class="diary-content" contenteditable="{{#if editable}}true{{else}}false{{/if}}" data-placeholder="Grave aqui suas palavras...">{{{content}}}</div>
       </div>
     </section>
   {{else if (eq format "papyrus")}}
@@ -26,7 +34,7 @@
       <div class="diary-papyrus-sheet">
         <h3>{{pageName}}</h3>
         <canvas class="diary-papyrus-mesh" aria-hidden="true"></canvas>
-        <textarea class="diary-content" {{#unless editable}}readonly{{/unless}} placeholder="Escreva sobre o que precisa ser lembrado...">{{content}}</textarea>
+        <div class="diary-content" contenteditable="{{#if editable}}true{{else}}false{{/if}}" data-placeholder="Escreva sobre o que precisa ser lembrado...">{{{content}}}</div>
       </div>
       <div class="diary-papyrus-rod diary-papyrus-rod-bottom"></div>
     </section>
@@ -36,14 +44,14 @@
         <article class="diary-book-page diary-book-left">
           <div class="diary-book-page-inner">
             <h3>{{leftName}}</h3>
-            <textarea class="diary-content diary-content-left" {{#unless editable}}readonly{{/unless}} placeholder="Página {{leftNumber}}...">{{leftContent}}</textarea>
+            <div class="diary-content diary-content-left" contenteditable="{{#if editable}}true{{else}}false{{/if}}" data-placeholder="Página {{leftNumber}}...">{{{leftContent}}}</div>
             <span class="diary-book-page-number">{{leftNumber}}</span>
           </div>
         </article>
         <article class="diary-book-page diary-book-right">
           <div class="diary-book-page-inner">
             <h3>{{rightName}}</h3>
-            <textarea class="diary-content diary-content-right" {{#unless editable}}readonly{{/unless}} placeholder="Página {{rightNumber}}...">{{rightContent}}</textarea>
+            <div class="diary-content diary-content-right" contenteditable="{{#if editable}}true{{else}}false{{/if}}" data-placeholder="Página {{rightNumber}}...">{{{rightContent}}}</div>
             <span class="diary-book-page-number">{{rightNumber}}</span>
           </div>
         </article>

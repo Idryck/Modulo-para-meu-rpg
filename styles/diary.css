@@ -159,7 +159,8 @@
 .diary-book.turn-previous .diary-flip-canvas { transform:scaleX(-1); }
 /* Papiro: folha longa com hastes e animação de desenrolar. */
 .diary-papyrus { flex:1; display:flex; flex-direction:column; align-items:center; padding:10px 28px; overflow:hidden; }
-.diary-papyrus-sheet { position:relative; width:min(100%,650px); min-height:360px; padding:24px 30px; background:repeating-linear-gradient(0deg,#ead7a9 0,#ead7a9 3px,#e5d09f 4px,#ead7a9 8px); border-left:7px solid #c8ad77; border-right:7px solid #c8ad77; box-shadow:inset 0 0 22px rgba(113,79,34,.18),0 6px 14px rgba(53,39,19,.2); transform-origin:top center; overflow:hidden; }\n.diary-papyrus-mesh { position:absolute; z-index:4; inset:0; width:100%; height:100%; display:block; pointer-events:none; }
+.diary-papyrus-sheet { position:relative; width:min(100%,650px); min-height:360px; padding:24px 30px; background:repeating-linear-gradient(0deg,#ead7a9 0,#ead7a9 3px,#e5d09f 4px,#ead7a9 8px); border-left:7px solid #c8ad77; border-right:7px solid #c8ad77; box-shadow:inset 0 0 22px rgba(113,79,34,.18),0 6px 14px rgba(53,39,19,.2); transform-origin:top center; overflow:hidden; }
+.diary-papyrus-mesh { position:absolute; z-index:4; inset:0; width:100%; height:100%; display:block; pointer-events:none; }
 .diary-papyrus-sheet h3 { margin:0 0 10px; padding-bottom:8px; border-bottom:1px solid #b99b64; color:#6b4e2c; text-align:center; }
 .diary-papyrus-sheet .diary-content { min-height:300px; color:#4e3924; }
 .diary-papyrus-rod { width:min(100%,690px); height:17px; border-radius:9px; background:linear-gradient(#9b6b35,#e0b76e 45%,#815225); box-shadow:0 3px 5px rgba(30,20,10,.35); z-index:1; }

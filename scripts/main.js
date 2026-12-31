@@ -283,15 +283,21 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     const back = leaf?.querySelector(".diary-flip-back .diary-flip-text");
     if (front) front.textContent = plainText(frontPage?.text?.content ?? "");
     if (back) back.textContent = plainText(backPage?.text?.content ?? "");
+    // A animação precisa terminar antes de renderizar novamente o ApplicationV2.
+    // Re-renderizar aqui destruiria o elemento que está animando e a folha nunca seria vista virando.
     book.classList.remove("turn-next", "turn-previous");
     book.classList.add(direction === "next" ? "turn-next" : "turn-previous");
     leaf?.classList.remove("is-flipping");
     void leaf?.offsetWidth;
     leaf?.classList.add("is-flipping");
-    this.pageIndex = nextIndex;
-    this._turning = false;
-    this._turnBusy = false;
-    await this.#refresh();
+
+    try {
+      await new Promise(resolve => window.setTimeout(resolve, 950));
+      this.pageIndex = nextIndex;
+      await this.#refresh();
+    } finally {
+      this._turnBusy = false;
+    }
   }
 
   static async #previousPage() {

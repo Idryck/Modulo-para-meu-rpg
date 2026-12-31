@@ -2,7 +2,7 @@
   "id": "diario-rpg",
   "title": "Diário de Aventuras",
   "description": "Diários imersivos para jogadores e mestres, com suportes de pedra, livro e papiro.",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "authors": [
     {
       "name": "Idryck"
@@ -24,4 +24,4 @@
   "readme": "README.md",
   "bugs": "https://github.com/Idryck/Modulo-para-meu-rpg/issues",
   "socket": true
-}\n
+}

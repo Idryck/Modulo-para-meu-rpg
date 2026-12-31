@@ -80,7 +80,10 @@ async function createDiary() {
   const journal = await JournalEntry.create({
     name: result.name,
     ownership,
-    pages: [{
+    pages: result.format === "paper" ? [
+      { name: "Página 1", type: "text", text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } },
+      { name: "Página 2", type: "text", text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }
+    ] : [{
       name: pageName,
       type: "text",
       text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }
@@ -152,6 +155,8 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     this.journal = journal;
     this.pageIndex = 0;
     this._turning = false;
+    this._turnDirection = "next";
+    this._turnBusy = false;
   }
 
   static DEFAULT_OPTIONS = {
@@ -176,20 +181,38 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
 
   async _prepareContext() {
     const pages = this.journal.pages.contents;
-    if (this.pageIndex >= pages.length) this.pageIndex = Math.max(0, pages.length - 1);
-    const page = pages[this.pageIndex] ?? null;
     const format = this.journal.getFlag(MODULE_ID, "format") ?? "paper";
+    const left = pages[this.pageIndex] ?? null;
+    const right = pages[this.pageIndex + 1] ?? null;
+    const previousRight = pages[this.pageIndex - 1] ?? null;
+    const nextLeft = pages[this.pageIndex + 2] ?? null;
     return {
       title: this.journal.name,
       format,
       formatLabel: ({stone:"Pedra",paper:"Papel",papyrus:"Papiro"})[format] ?? "Papel",
-      content: page ? plainText(page.text?.content ?? "") : "",
-      pageName: page?.name ?? "Conteúdo",
+      content: left ? plainText(left.text?.content ?? "") : "",
+      pageName: left?.name ?? "Conteúdo",
+      leftContent: left ? plainText(left.text?.content ?? "") : "",
+      leftName: left?.name ?? "Página 1",
+      leftNumber: this.pageIndex + 1,
+      rightContent: right ? plainText(right.text?.content ?? "") : "",
+      rightName: right?.name ?? `Página ${this.pageIndex + 2}`,
+      rightNumber: this.pageIndex + 2,
       pageIndex: this.pageIndex,
       pageNumber: this.pageIndex + 1,
       pageCount: pages.length,
+      spreadNumber: Math.floor(this.pageIndex / 2) + 1,
+      spreadCount: Math.max(1, Math.ceil(pages.length / 2)),
       hasPrevious: this.pageIndex > 0,
-      hasNext: this.pageIndex < pages.length - 1,
+      hasNext: this.pageIndex + 2 < pages.length,
+      flipFront: this._turnDirection === "previous"
+        ? (left ? plainText(left.text?.content ?? "") : "")
+        : (right ? plainText(right.text?.content ?? "") : ""),
+      flipBack: this._turnDirection === "previous"
+        ? (previousRight ? plainText(previousRight.text?.content ?? "") : "")
+        : (nextLeft ? plainText(nextLeft.text?.content ?? "") : ""),
+      turnDirection: this._turnDirection,
+      turning: this._turning,
       editable: canEdit(this.journal),
       canShare: canEdit(this.journal),
       isGM: game.user.isGM,
@@ -216,11 +239,17 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
 
   async #saveCurrentPage() {
     if (!canEdit(this.journal)) return;
-    const textarea = this.element?.querySelector(".diary-content");
-    const page = this.journal.pages.contents[this.pageIndex];
-    if (!page || !textarea) return;
-    const content = textToHTML(textarea.value);
-    await page.update({ "text.content": content });
+    const leftInput = this.element?.querySelector(".diary-content-left");
+    const rightInput = this.element?.querySelector(".diary-content-right");
+    const pages = this.journal.pages.contents;
+    const updates = [];
+    if (pages[this.pageIndex] && leftInput) {
+      updates.push(pages[this.pageIndex].update({ "text.content": textToHTML(leftInput.value) }));
+    }
+    if (pages[this.pageIndex + 1] && rightInput) {
+      updates.push(pages[this.pageIndex + 1].update({ "text.content": textToHTML(rightInput.value) }));
+    }
+    await Promise.all(updates);
   }
 
   async #refresh() {
@@ -232,34 +261,53 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     ui.notifications.info("Diário salvo.");
   }
 
-  static async #previousPage() {
+  static async #turnSpread(direction) {
+    if (this._turnBusy) return;
+    const nextIndex = direction === "next" ? this.pageIndex + 2 : this.pageIndex - 2;
+    if (nextIndex < 0 || nextIndex >= this.journal.pages.size) return;
+    this._turnBusy = true;
     await this.#saveCurrentPage();
-    if (this.pageIndex > 0) {
-      this.pageIndex--;
-      this._turning = true;
+    this._turnDirection = direction;
+    const book = this.element?.querySelector(".diary-book");
+    if (!book) {
+      this.pageIndex = nextIndex;
+      this._turnBusy = false;
       await this.#refresh();
+      return;
     }
+    book.classList.remove("turn-next", "turn-previous");
+    book.classList.add(direction === "next" ? "turn-next" : "turn-previous");
+    const leaf = book.querySelector(".diary-flip-leaf");
+    leaf?.classList.remove("is-flipping");
+    void leaf?.offsetWidth;
+    leaf?.classList.add("is-flipping");
+    await new Promise(resolve => window.setTimeout(resolve, 920));
+    this.pageIndex = nextIndex;
+    this._turning = false;
+    this._turnBusy = false;
+    await this.#refresh();
+  }
+
+  static async #previousPage() {
+    await this.#turnSpread("previous");
   }
 
   static async #nextPage() {
-    await this.#saveCurrentPage();
-    if (this.pageIndex < this.journal.pages.size - 1) {
-      this.pageIndex++;
-      this._turning = true;
-      await this.#refresh();
-    }
+    await this.#turnSpread("next");
   }
 
   static async #addPage() {
     if (!canEdit(this.journal)) return;
     await this.#saveCurrentPage();
-    const number = this.journal.pages.size + 1;
-    await this.journal.createEmbeddedDocuments("JournalEntryPage", [{
-      name: `Página ${number}`,
+    const count = this.journal.pages.size;
+    const needed = Math.max(2, this.pageIndex + 4 - count);
+    const pagesToAdd = count % 2 === 1 ? Math.max(1, needed) : Math.max(2, needed);
+    const additions = Array.from({ length: pagesToAdd }, (_, offset) => ({
+      name: `Página ${count + offset + 1}`,
       type: "text",
       text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }
-    }]);
-    this.pageIndex = this.journal.pages.size - 1;
+    }));
+    await this.journal.createEmbeddedDocuments("JournalEntryPage", additions);
     await this.#refresh();
   }
 

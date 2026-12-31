@@ -19,7 +19,7 @@ Depois instale e ative **Diário de Aventuras** no mundo.
 - Criação de diários por Mestre e jogadores.
 - Três formatos:
   - **Pedra:** bloco único com área de texto.
-  - **Papel:** livro com páginas, navegação e animação de virada.
+  - **Papel:** livro aberto com duas páginas simultâneas, navegação por pares e animação 3D de folha virando, com curvatura e sombras.
   - **Papiro:** pergaminho vertical com animação de desenrolar e enrolar.
 - Diários armazenados como documentos JournalEntry e páginas JournalEntryPage do Foundry.
 - Diário privado por padrão: o criador tem acesso de proprietário; o Mestre mantém acesso administrativo.
@@ -50,7 +50,7 @@ Esta é uma primeira implementação funcional, ainda não uma versão final:
 - O editor atual é baseado em texto simples; ferramentas de formatação rica, imagens e links internos ainda não foram implementados.
 - O compartilhamento depende das permissões de propriedade do JournalEntry no Foundry e deve ser validado em uma mesa com usuários reais.
 - A solicitação de criação por socket exige que o Mestre esteja conectado e com o módulo ativo.
-- A animação de página é uma primeira aproximação visual; poderá ser refinada.
+- A animação de virada 3D é uma primeira implementação visual; o resultado deve ser validado no Foundry em diferentes navegadores e tamanhos de janela.
 - Ainda é necessário testar o módulo em uma instalação real do Foundry VTT 14, incluindo usuários jogadores e permissões.
 
 ## Estrutura
@@ -64,4 +64,4 @@ Esta é uma primeira implementação funcional, ainda não uma versão final:
 ## Compatibilidade
 
 - Foundry Virtual Tabletop: versão 14.
-- Versão do módulo: 0.1.0.
+- Versão do módulo: 0.2.0.

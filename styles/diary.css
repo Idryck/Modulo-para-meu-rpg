@@ -225,3 +225,13 @@
 .diary-content .diary-drawing-layer { position:absolute; inset:0; z-index:5; display:block; touch-action:none; }
 .diary-book-page-inner .diary-content { position:relative; }
 .diary-stone-inscription .diary-content, .diary-papyrus-sheet .diary-content { position:relative; }
+
+
+/* Formatação avançada e compatibilidade Polyglot. */
+.diary-rich-toolbar select { min-height:30px; max-width:190px; padding:4px 7px; border:1px solid rgba(73,53,31,.25); border-radius:4px; background:#fff8e9; color:#493820; }
+.diary-content table { width:100%; border-collapse:collapse; margin:8px 0; table-layout:auto; }
+.diary-content th,.diary-content td { min-width:5px; border:1px solid currentColor; padding:5px; vertical-align:top; }
+.diary-content th { font-weight:700; background:rgba(120,90,50,.10); }
+.diary-content span.polyglot-journal { border-bottom:1px dotted currentColor; }
+.diary-content span.polyglot-journal[data-polyglot-rendered="true"] { font-family:var(--polyglot-font,serif); }
+.diary-rich-toolbar button { min-width:28px; }

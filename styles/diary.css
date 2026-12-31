@@ -143,23 +143,20 @@
   color:#9d8b6e;
   font-size:.75rem;
 }
-/* Folha animada: canvas limitado à página direita, com malha deformável. */
+/* Canvas ocupa apenas a área útil do livro e é recortado pela capa marrom. */
+.diary-book { overflow:hidden; isolation:isolate; }
+.diary-book-spread { position:relative; z-index:1; }
 .diary-flip-canvas {
   position:absolute;
-  z-index:6;
-  top:18px;
-  left:50%;
-  width:calc(50% - 18px);
+  z-index:3;
+  inset:18px;
+  width:calc(100% - 36px);
   height:calc(100% - 36px);
   display:block;
-  overflow:hidden;
   pointer-events:none;
+  overflow:hidden;
 }
-.diary-book.turn-previous .diary-flip-canvas {
-  left:18px;
-  transform:scaleX(-1);
-}
-.diary-book-spread { z-index:1; }
+.diary-book.turn-previous .diary-flip-canvas { transform:scaleX(-1); }
 /* Papiro: folha longa com hastes e animação de desenrolar. */
 .diary-papyrus { flex:1; display:flex; flex-direction:column; align-items:center; padding:10px 28px; overflow:hidden; }
 .diary-papyrus-sheet { width:min(100%,650px); min-height:360px; padding:24px 30px; background:repeating-linear-gradient(0deg,#ead7a9 0,#ead7a9 3px,#e5d09f 4px,#ead7a9 8px); border-left:7px solid #c8ad77; border-right:7px solid #c8ad77; box-shadow:inset 0 0 22px rgba(113,79,34,.18),0 6px 14px rgba(53,39,19,.2); transform-origin:top center; }
@@ -173,7 +170,7 @@
 
 @media(max-width:650px) {
   .diary-book { padding:8px; min-height:350px; }
-  .diary-book-spread, .diary-book-page, .diary-book-page-inner, .diary-flip-leaf { min-height:330px; }
+  .diary-book-spread, .diary-book-page, .diary-book-page-inner { min-height:330px; }
   .diary-book-page-inner, .diary-flip-face { padding:12px 10px 24px; }
   .diary-editor { padding:7px; }
   .diary-papyrus { padding:6px; }

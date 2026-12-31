@@ -165,13 +165,13 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     window: { title: "Diário", resizable: true },
     position: { width: 820, height: 700 },
     actions: {
-      previousPage: this.#previousPage,
-      nextPage: this.#nextPage,
-      addPage: this.#addPage,
-      saveDiary: this.#saveDiary,
-      shareDiary: this.#shareDiary,
-      deleteDiary: this.#deleteDiary,
-      closeDiary: this.#closeDiary
+      previousPage: function(event, target) { return this.previousPage(event, target); },
+      nextPage: function(event, target) { return this.nextPage(event, target); },
+      addPage: function(event, target) { return this.addPage(event, target); },
+      saveDiary: function(event, target) { return this.saveDiary(event, target); },
+      shareDiary: function(event, target) { return this.shareDiary(event, target); },
+      deleteDiary: function(event, target) { return this.deleteDiary(event, target); },
+      closeDiary: function(event, target) { return this.closeDiary(event, target); }
     }
   };
 
@@ -226,6 +226,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
   async _onRender(context, options) {
     await super._onRender(context, options);
     const root = this.element;
+    this.#bindPageInputs();
     root?.querySelector(".diary-content")?.focus({ preventScroll: true });
     if (context.format === "papyrus") {
       const scroll = root?.querySelector(".diary-papyrus");
@@ -240,7 +241,62 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     }
   }
 
-  async #saveCurrentPage() {
+  #bindPageInputs() {
+    if (!canEdit(this.journal) || this.journal.getFlag(MODULE_ID, "format") !== "paper") return;
+    for (const input of this.element?.querySelectorAll(".diary-content-left, .diary-content-right") ?? []) {
+      if (input.dataset.autoPageBound) continue;
+      input.dataset.autoPageBound = "true";
+      input.addEventListener("input", () => {
+        if (input._paginationRunning) return;
+        input._paginationRunning = true;
+        this.#paginateOverflow(input).finally(() => { input._paginationRunning = false; });
+      });
+    }
+  }
+
+  async #paginateOverflow(input) {
+    if (!input.isConnected || input.scrollHeight <= input.clientHeight + 2) return;
+    const isLeft = input.classList.contains("diary-content-left");
+    const pageIndex = this.pageIndex + (isLeft ? 0 : 1);
+    const original = input.value;
+    const words = original.split(/(?<=\\s)/);
+    let low = 0, high = words.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      input.value = words.slice(0, mid).join("");
+      if (input.scrollHeight <= input.clientHeight + 2) low = mid;
+      else high = mid - 1;
+    }
+    let keep = words.slice(0, low).join("");
+    let overflow = words.slice(low).join("");
+    input.value = original;
+    if (!overflow) return;
+    // Evita deixar uma palavra isolada invisível no fim da página.
+    const lastBreak = keep.lastIndexOf(" ");
+    if (lastBreak > 0 && keep.length - lastBreak < 24) {
+      overflow = keep.slice(lastBreak + 1) + overflow;
+      keep = keep.slice(0, lastBreak + 1);
+    }
+    const pages = this.journal.pages.contents;
+    let nextPage = pages[pageIndex + 1];
+    if (!nextPage) {
+      const created = await this.journal.createEmbeddedDocuments("JournalEntryPage", [{
+        name: `Página ${pages.length + 1}`,
+        type: "text",
+        text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }
+      }]);
+      nextPage = created[0];
+    }
+    await pages[pageIndex].update({ "text.content": textToHTML(keep) });
+    const nextText = plainText(nextPage.text?.content ?? "");
+    await nextPage.update({ "text.content": textToHTML(overflow + nextText) });
+    const nextSpreadStart = Math.floor((pageIndex + 1) / 2) * 2;
+    this.pageIndex = nextSpreadStart;
+    await this.#refresh();
+    ui.notifications.info("O texto continuou automaticamente na página seguinte.");
+  }
+
+  async saveCurrentPage() {
     if (!canEdit(this.journal)) return;
     const leftInput = this.element?.querySelector(".diary-content-left");
     const rightInput = this.element?.querySelector(".diary-content-right");
@@ -259,17 +315,17 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     await this.render({ force: true });
   }
 
-  static async #saveDiary() {
-    await this.#saveCurrentPage();
+  async saveDiary() {
+    await this.saveCurrentPage();
     ui.notifications.info("Diário salvo.");
   }
 
-  static async #turnSpread(direction) {
+  async turnSpread(direction) {
     if (this._turnBusy) return;
     const nextIndex = direction === "next" ? this.pageIndex + 2 : this.pageIndex - 2;
-    if (nextIndex < 0 || nextIndex >= this.journal.pages.size) return;
+    if (nextIndex < 0 || (direction === "next" && nextIndex >= this.journal.pages.size)) return;
     this._turnBusy = true;
-    await this.#saveCurrentPage();
+    await this.saveCurrentPage();
     this._turnDirection = direction;
     const book = this.element?.querySelector(".diary-book");
     if (!book) {
@@ -303,17 +359,17 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     }
   }
 
-  static async #previousPage() {
-    await this.#turnSpread("previous");
+  async previousPage() {
+    await this.turnSpread("previous");
   }
 
-  static async #nextPage() {
-    await this.#turnSpread("next");
+  async nextPage() {
+    await this.turnSpread("next");
   }
 
-  static async #addPage() {
+  async addPage() {
     if (!canEdit(this.journal)) return;
-    await this.#saveCurrentPage();
+    await this.saveCurrentPage();
     const count = this.journal.pages.size;
     const additions = Array.from({ length: 2 }, (_, offset) => ({
       name: `Página ${count + offset + 1}`,
@@ -324,7 +380,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     await this.#refresh();
   }
 
-  static async #shareDiary() {
+  async shareDiary() {
     if (!canEdit(this.journal)) return;
     const users = game.users.filter(user => !user.isGM && user.id !== game.user.id);
     if (!users.length) {
@@ -353,7 +409,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     ui.notifications.info("Permissões do diário atualizadas.");
   }
 
-  static async #deleteDiary() {
+  async deleteDiary() {
     if (!canEdit(this.journal)) return;
     const confirmed = await foundry.applications.api.DialogV2.confirm({
       window: { title: "Excluir diário" },
@@ -367,13 +423,13 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     ui.notifications.info("Diário excluído.");
   }
 
-  static async #closeDiary() {
+  async closeDiary() {
     const format = this.journal.getFlag(MODULE_ID, "format");
     if (format === "papyrus") {
       this.element?.querySelector(".diary-papyrus")?.classList.add("is-rolling");
       await new Promise(resolve => window.setTimeout(resolve, 500));
     }
-    await this.#saveCurrentPage();
+    await this.saveCurrentPage();
     this.close();
   }
 }

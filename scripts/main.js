@@ -370,7 +370,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     this.#drawPageTexture(bctx, pageWidth, height, backText, backNumber, true);
 
     // Mais subdivisões deixam a curvatura da folha menos facetada durante a virada.
-    const columns = 96, rows = 64, duration = 1050;
+    const columns = 48, rows = 32, duration = 1050;
     const started = performance.now();
     const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2,3)/2;
 

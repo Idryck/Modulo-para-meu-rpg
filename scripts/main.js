@@ -275,13 +275,19 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       await this.#refresh();
       return;
     }
+    const pages = this.journal.pages.contents;
+    const frontPage = direction === "next" ? pages[this.pageIndex + 1] : pages[this.pageIndex];
+    const backPage = direction === "next" ? pages[this.pageIndex + 2] : pages[this.pageIndex - 1];
+    const leaf = book.querySelector(".diary-flip-leaf");
+    const front = leaf?.querySelector(".diary-flip-front .diary-flip-text");
+    const back = leaf?.querySelector(".diary-flip-back .diary-flip-text");
+    if (front) front.textContent = plainText(frontPage?.text?.content ?? "");
+    if (back) back.textContent = plainText(backPage?.text?.content ?? "");
     book.classList.remove("turn-next", "turn-previous");
     book.classList.add(direction === "next" ? "turn-next" : "turn-previous");
-    const leaf = book.querySelector(".diary-flip-leaf");
     leaf?.classList.remove("is-flipping");
     void leaf?.offsetWidth;
     leaf?.classList.add("is-flipping");
-    await new Promise(resolve => window.setTimeout(resolve, 920));
     this.pageIndex = nextIndex;
     this._turning = false;
     this._turnBusy = false;
@@ -395,8 +401,11 @@ Hooks.once("ready", () => {
           default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,
           [creator.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER
         },
-        pages: [{
-          name: payload.format === "paper" ? "Página 1" : "Conteúdo",
+        pages: payload.format === "paper" ? [
+          { name: "Página 1", type: "text", text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } },
+          { name: "Página 2", type: "text", text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }
+        ] : [{
+          name: "Conteúdo",
           type: "text",
           text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }
         }],

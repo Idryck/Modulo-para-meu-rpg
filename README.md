@@ -1,59 +1,67 @@
-# Módulo de Diário
+# Diário de Aventuras — Foundry VTT 14
 
-Módulo para criação, leitura e organização de diários dentro do Foundry VTT. A proposta é oferecer uma experiência visual imersiva, com diferentes suportes físicos e interação própria para cada formato.
+Módulo para criação, leitura e organização de diários imersivos dentro do Foundry VTT.
 
-## Formatos de diário
+## Instalação
 
-Na criação de um diário, o usuário poderá escolher entre três texturas:
+No Foundry VTT, abra **Add-on Modules → Install Module** e use o Manifest URL:
 
-### Pedra
-- Representação de uma placa ou bloco único de pedra.
-- O conteúdo é apresentado em uma única superfície, sem paginação.
-- Quando o texto ultrapassar o espaço disponível, a área de leitura poderá ter rolagem interna.
-- Indicado para inscrições, decretos e registros permanentes.
+```
+https://raw.githubusercontent.com/Idryck/Modulo-para-meu-rpg/main/module.json
+```
 
-### Papel
-- Representação de um livro com páginas.
-- Navegação entre páginas, com animação de virar página.
-- Deve permitir avançar e voltar, preservando a sensação visual de um livro físico.
-- Indicado para diários, relatos e anotações extensas.
+Depois instale e ative **Diário de Aventuras** no mundo.
 
-### Papiro
-- Representação de um pergaminho enrolado.
-- Ao abrir, o papiro se desenrola verticalmente.
-- O conteúdo acompanha a extensão do pergaminho e pode ser consultado com rolagem vertical.
-- Ao fechar, o papiro volta a se enrolar.
-- Indicado para cartas, profecias e documentos antigos.
+## Funcionalidades implementadas (versão 0.1.0)
 
-## Autoria e permissões
+- Botão **Diários** na aba de Diários do Foundry.
+- Biblioteca com os diários aos quais o usuário tem acesso.
+- Criação de diários por Mestre e jogadores.
+- Três formatos:
+  - **Pedra:** bloco único com área de texto.
+  - **Papel:** livro com páginas, navegação e animação de virada.
+  - **Papiro:** pergaminho vertical com animação de desenrolar e enrolar.
+- Diários armazenados como documentos JournalEntry e páginas JournalEntryPage do Foundry.
+- Diário privado por padrão: o criador tem acesso de proprietário; o Mestre mantém acesso administrativo.
+- Ação para compartilhar um diário com jogadores selecionados.
+- Salvamento do conteúdo e criação de páginas adicionais no formato Papel.
+- Jogadores sem permissão nativa para criar JournalEntry podem solicitar a criação ao Mestre por meio do socket do módulo.
 
-Tanto o Mestre quanto os jogadores poderão criar diários.
+## Uso
 
-- Jogadores podem criar e administrar seus próprios diários.
-- O Mestre pode criar e administrar diários.
-- O Mestre pode visualizar todos os diários, inclusive os privados dos jogadores.
-- Por padrão, um diário de jogador é visível ao próprio criador e ao Mestre.
-- O jogador poderá compartilhar seu diário com outros jogadores.
-- Jogadores não podem visualizar diários privados de outros jogadores.
-- O Mestre possui acesso administrativo a todos os diários.
+1. Ative o módulo no mundo.
+2. Abra a aba **Diários** na barra lateral.
+3. Clique em **Diários** para abrir a biblioteca.
+4. Clique em **Novo diário**, informe o título e escolha Pedra, Papel ou Papiro.
+5. Escreva e use **Salvar** para persistir o conteúdo.
+6. No formato Papel, use as setas para navegar e **Nova página** para adicionar folhas.
+7. Use o ícone de compartilhamento para conceder acesso de leitura a outros jogadores.
 
-## Organização e conteúdo
+## Permissões
 
-- Um usuário poderá possuir vários diários.
-- Cada diário poderá conter várias páginas ou registros, conforme o formato escolhido.
-- O diário terá título e conteúdo editável.
-- A proposta prevê suporte a imagens, formatação de texto, listas, destaques, links internos e referências a personagens e lugares.
-- O conteúdo deverá ser salvo e permanecer disponível entre sessões.
+- O criador pode editar seu próprio diário.
+- O Mestre pode visualizar e administrar todos os diários.
+- Outros jogadores não veem diários privados.
+- O criador pode conceder acesso de leitura a jogadores selecionados.
 
-## Diretrizes de experiência
+## Limitações conhecidas da versão inicial
 
-- Os três formatos devem ter identidade visual e comportamento próprios.
-- O diário deve parecer um objeto físico do mundo de jogo, e não apenas uma janela genérica de texto.
-- A interface deve ser intuitiva para jogadores e Mestre.
-- O formato Papel deve priorizar uma animação convincente de virada de página.
-- O formato Papiro deve apresentar uma animação de desenrolar e enrolar.
-- O formato Pedra deve manter a aparência de um bloco único.
+Esta é uma primeira implementação funcional, ainda não uma versão final:
+- O editor atual é baseado em texto simples; ferramentas de formatação rica, imagens e links internos ainda não foram implementados.
+- O compartilhamento depende das permissões de propriedade do JournalEntry no Foundry e deve ser validado em uma mesa com usuários reais.
+- A solicitação de criação por socket exige que o Mestre esteja conectado e com o módulo ativo.
+- A animação de página é uma primeira aproximação visual; poderá ser refinada.
+- Ainda é necessário testar o módulo em uma instalação real do Foundry VTT 14, incluindo usuários jogadores e permissões.
 
-## Estado atual
+## Estrutura
 
-Este documento registra a especificação inicial acordada para o módulo. Ainda não representa uma implementação funcional. Detalhes técnicos, editor de conteúdo, armazenamento, permissões no Foundry e animações serão definidos durante o desenvolvimento.
+- `module.json`: manifesto do módulo.
+- `scripts/main.js`: lógica, documentos e aplicações.
+- `templates/library.hbs`: biblioteca de diários.
+- `templates/diary.hbs`: editor dos três formatos.
+- `styles/diary.css`: estilos e animações.
+
+## Compatibilidade
+
+- Foundry Virtual Tabletop: versão 14.
+- Versão do módulo: 0.1.0.

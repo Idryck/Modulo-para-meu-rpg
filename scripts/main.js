@@ -1,0 +1,327 @@
+const MODULE_ID = "diario-rpg";
+const log = (...args) => console.info(\`[Diário de Aventuras]\`, ...args);
+
+function getRoot(html) {
+  return html instanceof HTMLElement ? html : html?.[0] ?? null;
+}
+
+function escapeHTML(value = "") {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function plainText(html = "") {
+  const doc = new DOMParser().parseFromString(String(html), "text/html");
+  return doc.body.textContent ?? "";
+}
+
+function textToHTML(text = "") {
+  return String(text)
+    .split(/\r?\n/)
+    .map(line => line.trim() ? \`<p>\${escapeHTML(line)}</p>\` : "<p><br></p>")
+    .join("");
+}
+
+function isDiary(entry) {
+  return entry.getFlag(MODULE_ID, "isDiary") === true;
+}
+
+function canRead(entry) {
+  return entry.testUserPermission(game.user, CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER);
+}
+
+function canEdit(entry) {
+  return entry.testUserPermission(game.user, CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER);
+}
+
+async function createDiary() {
+  const DialogV2 = foundry.applications.api.DialogV2;
+  const result = await DialogV2.input({
+    window: { title: "Criar novo diário" },
+    content: \`
+      <div class="diary-create-form">
+        <label>Nome do diário
+          <input type="text" name="diaryName" placeholder="Diário de aventuras" required autofocus>
+        </label>
+        <label>Material
+          <select name="format">
+            <option value="stone">Pedra — bloco único</option>
+            <option value="paper" selected>Papel — livro com páginas</option>
+            <option value="papyrus">Papiro — pergaminho vertical</option>
+          </select>
+        </label>
+        <p class="hint">O Mestre poderá visualizar todos os diários. Por padrão, este diário será privado para você e para o Mestre.</p>
+      </div>\`,
+    ok: {
+      label: "Criar diário",
+      callback: (_event, button) => ({
+        name: button.form.elements.diaryName.value.trim(),
+        format: button.form.elements.format.value
+      })
+    }
+  });
+  if (!result?.name) return;
+  const ownership = { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, [game.user.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER };
+  const pageName = result.format === "paper" ? "Página 1" : "Conteúdo";
+  const journal = await JournalEntry.create({
+    name: result.name,
+    ownership,
+    pages: [{
+      name: pageName,
+      type: "text",
+      text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }
+    }],
+    flags: {
+      [MODULE_ID]: {
+        isDiary: true,
+        format: result.format,
+        creatorId: game.user.id,
+        createdAt: Date.now()
+      }
+    }
+  });
+  if (journal) {
+    ui.notifications.info(\`Diário "\${journal.name}" criado.\`);
+    new DiaryApplication(journal).render({ force: true });
+  }
+}
+
+class DiaryLibraryApplication extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    id: "diario-rpg-library",
+    tag: "section",
+    window: { title: "Meus diários", icon: "fa-solid fa-book-open", resizable: true },
+    position: { width: 520, height: 600 },
+    actions: {
+      createDiary: this.#createDiary,
+      openDiary: this.#openDiary
+    }
+  };
+
+  static PARTS = {
+    main: { template: \`modules/\${MODULE_ID}/templates/library.hbs\` }
+  };
+
+  async _prepareContext() {
+    const entries = game.journal.contents
+      .filter(entry => isDiary(entry) && canRead(entry))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+      .map(entry => ({
+        id: entry.id,
+        name: entry.name,
+        format: entry.getFlag(MODULE_ID, "format") ?? "paper",
+        formatLabel: ({stone:"Pedra",paper:"Papel",papyrus:"Papiro"})[entry.getFlag(MODULE_ID, "format")] ?? "Papel",
+        creator: entry.author?.name ?? "Desconhecido",
+        editable: canEdit(entry)
+      }));
+    return { entries, isGM: game.user.isGM };
+  }
+
+  static async #createDiary() {
+    await createDiary();
+    this.render({ force: true });
+  }
+
+  static async #openDiary(_event, target) {
+    const entry = game.journal.get(target.dataset.entryId);
+    if (!entry || !isDiary(entry) || !canRead(entry)) {
+      ui.notifications.warn("Você não tem acesso a este diário.");
+      return;
+    }
+    new DiaryApplication(entry).render({ force: true });
+  }
+}
+
+class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2) {
+  constructor(journal, options = {}) {
+    super(options);
+    this.journal = journal;
+    this.pageIndex = 0;
+    this._turning = false;
+  }
+
+  static DEFAULT_OPTIONS = {
+    id: "diario-rpg-editor",
+    tag: "section",
+    window: { title: "Diário", resizable: true },
+    position: { width: 820, height: 700 },
+    actions: {
+      previousPage: this.#previousPage,
+      nextPage: this.#nextPage,
+      addPage: this.#addPage,
+      saveDiary: this.#saveDiary,
+      shareDiary: this.#shareDiary,
+      deleteDiary: this.#deleteDiary,
+      closeDiary: this.#closeDiary
+    }
+  };
+
+  static PARTS = {
+    main: { template: \`modules/\${MODULE_ID}/templates/diary.hbs\` }
+  };
+
+  async _prepareContext() {
+    const pages = this.journal.pages.contents;
+    if (this.pageIndex >= pages.length) this.pageIndex = Math.max(0, pages.length - 1);
+    const page = pages[this.pageIndex] ?? null;
+    const format = this.journal.getFlag(MODULE_ID, "format") ?? "paper";
+    return {
+      title: this.journal.name,
+      format,
+      formatLabel: ({stone:"Pedra",paper:"Papel",papyrus:"Papiro"})[format] ?? "Papel",
+      content: page ? plainText(page.text?.content ?? "") : "",
+      pageName: page?.name ?? "Conteúdo",
+      pageIndex: this.pageIndex,
+      pageNumber: this.pageIndex + 1,
+      pageCount: pages.length,
+      hasPrevious: this.pageIndex > 0,
+      hasNext: this.pageIndex < pages.length - 1,
+      editable: canEdit(this.journal),
+      canShare: canEdit(this.journal),
+      isGM: game.user.isGM,
+      ownerName: this.journal.author?.name ?? "Autor desconhecido"
+    };
+  }
+
+  async _onRender(context, options) {
+    await super._onRender(context, options);
+    const root = this.element;
+    root?.querySelector(".diary-content")?.focus({ preventScroll: true });
+    if (context.format === "papyrus") {
+      const scroll = root?.querySelector(".diary-papyrus");
+      scroll?.classList.add("is-unrolling");
+      window.setTimeout(() => scroll?.classList.remove("is-unrolling"), 650);
+    }
+  }
+
+  async #saveCurrentPage() {
+    if (!canEdit(this.journal)) return;
+    const textarea = this.element?.querySelector(".diary-content");
+    const page = this.journal.pages.contents[this.pageIndex];
+    if (!page || !textarea) return;
+    const content = textToHTML(textarea.value);
+    await page.update({ "text.content": content });
+  }
+
+  async #refresh() {
+    await this.render({ force: true });
+  }
+
+  static async #saveDiary() {
+    await this.#saveCurrentPage();
+    ui.notifications.info("Diário salvo.");
+  }
+
+  static async #previousPage() {
+    await this.#saveCurrentPage();
+    if (this.pageIndex > 0) {
+      this.pageIndex--;
+      await this.#refresh();
+    }
+  }
+
+  static async #nextPage() {
+    await this.#saveCurrentPage();
+    if (this.pageIndex < this.journal.pages.size - 1) {
+      this.pageIndex++;
+      await this.#refresh();
+    }
+  }
+
+  static async #addPage() {
+    if (!canEdit(this.journal)) return;
+    await this.#saveCurrentPage();
+    const number = this.journal.pages.size + 1;
+    await this.journal.createEmbeddedDocuments("JournalEntryPage", [{
+      name: \`Página \${number}\`,
+      type: "text",
+      text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }
+    }]);
+    this.pageIndex = this.journal.pages.size - 1;
+    await this.#refresh();
+  }
+
+  static async #shareDiary() {
+    if (!canEdit(this.journal)) return;
+    const users = game.users.filter(user => !user.isGM && user.id !== game.user.id);
+    if (!users.length) {
+      ui.notifications.info("Não há outros jogadores nesta mesa.");
+      return;
+    }
+    const choices = users.map(user => \`<label class="diary-share-user"><input type="checkbox" name="shareUser" value="\${user.id}" \${this.journal.testUserPermission(user, CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER) ? "checked" : ""}><span>\${foundry.utils.escapeHTML(user.name)}</span></label>\`).join("");
+    const DialogV2 = foundry.applications.api.DialogV2;
+    const selected = await DialogV2.prompt({
+      window: { title: "Compartilhar diário" },
+      content: \`<div class="diary-share-list">\${choices}</div><p class="hint">Jogadores selecionados poderão visualizar este diário. O Mestre sempre poderá acessá-lo.</p>\`,
+      ok: {
+        label: "Salvar compartilhamento",
+        callback: (_event, button) => [...button.form.querySelectorAll('input[name="shareUser"]:checked')].map(input => input.value)
+      }
+    });
+    if (selected === null || selected === undefined) return;
+    const ownership = { ...this.journal.ownership };
+    for (const user of users) {
+      ownership[user.id] = selected.includes(user.id)
+        ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER
+        : CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE;
+    }
+    ownership[game.user.id] = CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER;
+    await this.journal.update({ ownership });
+    ui.notifications.info("Permissões do diário atualizadas.");
+  }
+
+  static async #deleteDiary() {
+    if (!canEdit(this.journal)) return;
+    const confirmed = await foundry.applications.api.DialogV2.confirm({
+      window: { title: "Excluir diário" },
+      content: \`<p>Tem certeza de que deseja excluir <strong>\${foundry.utils.escapeHTML(this.journal.name)}</strong>? Esta ação não pode ser desfeita.</p>\`,
+      yes: { label: "Excluir" },
+      no: { label: "Cancelar" }
+    });
+    if (!confirmed) return;
+    await this.journal.delete();
+    this.close();
+    ui.notifications.info("Diário excluído.");
+  }
+
+  static async #closeDiary() {
+    const format = this.journal.getFlag(MODULE_ID, "format");
+    if (format === "papyrus") {
+      this.element?.querySelector(".diary-papyrus")?.classList.add("is-rolling");
+      await new Promise(resolve => window.setTimeout(resolve, 500));
+    }
+    await this.#saveCurrentPage();
+    this.close();
+  }
+}
+
+Hooks.once("init", () => {
+  log("Módulo inicializado.");
+});
+
+Hooks.on("renderJournalDirectory", (_app, html) => {
+  const root = getRoot(html);
+  if (!root || root.querySelector("[data-diary-library-button]")) return;
+  const header = root.querySelector(".header-actions") ?? root.querySelector(".directory-header");
+  if (!header) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "diary-directory-button";
+  button.dataset.diaryLibraryButton = "true";
+  button.innerHTML = '<i class="fa-solid fa-book-open"></i><span>Diários</span>';
+  button.addEventListener("click", () => new DiaryLibraryApplication().render({ force: true }));
+  header.append(button);
+});
+
+Hooks.once("ready", () => {
+  game.modules.get(MODULE_ID).api = {
+    openLibrary: () => new DiaryLibraryApplication().render({ force: true }),
+    createDiary,
+    DiaryApplication
+  };
+  log("Pronto. Use o botão Diários na aba de Diários do Foundry.");
+});

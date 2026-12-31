@@ -1,0 +1,62 @@
+<div class="diary-editor diary-format-{{format}}">
+  <header class="diary-editor-toolbar">
+    <div class="diary-editor-title">
+      <span class="diary-format-label">{{formatLabel}}</span>
+      <h2>{{title}}</h2>
+    </div>
+    <div class="diary-toolbar-actions">
+      {{#if editable}}
+        {{#if canShare}}<button type="button" data-action="shareDiary" title="Compartilhar"><i class="fa-solid fa-user-plus"></i></button>{{/if}}
+        <button type="button" data-action="deleteDiary" title="Excluir diário"><i class="fa-solid fa-trash"></i></button>
+      {{/if}}
+      <button type="button" data-action="closeDiary" title="Fechar"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+  </header>
+
+  {{#if (eq format "stone")}}
+    <section class="diary-stone">
+      <div class="diary-stone-inscription">
+        <div class="diary-stone-heading">{{pageName}}</div>
+        <textarea class="diary-content" {{#unless editable}}readonly{{/unless}} placeholder="Grave aqui suas palavras...">{{content}}</textarea>
+      </div>
+    </section>
+  {{else if (eq format "papyrus")}}
+    <section class="diary-papyrus">
+      <div class="diary-papyrus-rod diary-papyrus-rod-top"></div>
+      <div class="diary-papyrus-sheet">
+        <h3>{{pageName}}</h3>
+        <textarea class="diary-content" {{#unless editable}}readonly{{/unless}} placeholder="Escreva sobre o que precisa ser lembrado...">{{content}}</textarea>
+      </div>
+      <div class="diary-papyrus-rod diary-papyrus-rod-bottom"></div>
+    </section>
+  {{else}}
+    <section class="diary-book">
+      <div class="diary-book-page diary-book-left">
+        <div class="diary-book-ornament">✦</div>
+        <span class="diary-book-page-number">{{pageNumber}}</span>
+        <p class="diary-book-caption">{{title}}</p>
+      </div>
+      <div class="diary-book-page diary-book-right">
+        <h3>{{pageName}}</h3>
+        <textarea class="diary-content" {{#unless editable}}readonly{{/unless}} placeholder="Comece a escrever sua história...">{{content}}</textarea>
+        <span class="diary-book-page-number">{{pageNumber}}</span>
+      </div>
+    </section>
+  {{/if}}
+
+  <footer class="diary-editor-footer">
+    <div class="diary-page-navigation">
+      {{#if (eq format "paper")}}
+        <button type="button" data-action="previousPage" {{#unless hasPrevious}}disabled{{/unless}} title="Página anterior"><i class="fa-solid fa-chevron-left"></i></button>
+        <span>Página {{pageNumber}} de {{pageCount}}</span>
+        <button type="button" data-action="nextPage" {{#unless hasNext}}disabled{{/unless}} title="Próxima página"><i class="fa-solid fa-chevron-right"></i></button>
+        {{#if editable}}<button type="button" data-action="addPage" title="Adicionar página"><i class="fa-solid fa-file-circle-plus"></i> Nova página</button>{{/if}}
+      {{else}}
+        <span>{{pageName}}</span>
+      {{/if}}
+    </div>
+    {{#if editable}}
+      <button type="button" data-action="saveDiary" class="diary-primary"><i class="fa-solid fa-floppy-disk"></i> Salvar</button>
+    {{/if}}
+  </footer>
+</div>

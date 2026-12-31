@@ -60,7 +60,7 @@
 .diary-toolbar-actions button:disabled, .diary-page-navigation button:disabled { opacity:.35; cursor:not-allowed; }
 .diary-content { display:block; width:100%; height:100%; min-height:300px; resize:vertical; padding:12px; border:0; outline:0; background:transparent; color:inherit; font:1rem/1.8 Georgia,serif; }
 .diary-content:focus { box-shadow:inset 0 0 0 1px rgba(110,83,48,.2); }
-.diary-content[readonly] { cursor:default; }
+.diary-content[contenteditable="false"] { cursor:default; }
 .diary-editor-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .diary-page-navigation { display:flex; align-items:center; gap:8px; color:#65543d; font-size:.9rem; }
 
@@ -178,3 +178,15 @@
   .diary-papyrus-sheet { padding:16px; }
   .diary-editor-footer { align-items:flex-start; flex-direction:column; }
 }
+/* Ferramentas de conteúdo rico: imagens, tipografia e desenho. */
+.diary-rich-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:7px 9px; border:1px solid rgba(73,53,31,.2); border-radius:5px; background:#eee3ce; color:#493820; }
+.diary-rich-toolbar button, .diary-rich-toolbar label { display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:4px 8px; border:1px solid rgba(73,53,31,.25); border-radius:4px; background:#fff8e9; color:#493820; }
+.diary-rich-toolbar button { cursor:pointer; }
+.diary-rich-toolbar button.active { background:#cbb58e; box-shadow:inset 0 0 0 1px #76552e; }
+.diary-rich-toolbar input[type="color"] { width:27px; height:24px; padding:0; border:0; background:transparent; }
+.diary-rich-toolbar input[type="range"] { width:100px; }
+.diary-content[contenteditable="true"] { cursor:text; white-space:pre-wrap; overflow-wrap:anywhere; }
+.diary-content img { max-width:100%; height:auto; object-fit:contain; }
+.diary-content .diary-drawing-layer { position:absolute; inset:0; z-index:5; display:block; touch-action:none; }
+.diary-book-page-inner .diary-content { position:relative; }
+.diary-stone-inscription .diary-content, .diary-papyrus-sheet .diary-content { position:relative; }

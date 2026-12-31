@@ -306,9 +306,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     if (!canEdit(this.journal)) return;
     await this.#saveCurrentPage();
     const count = this.journal.pages.size;
-    const needed = Math.max(2, this.pageIndex + 4 - count);
-    const pagesToAdd = count % 2 === 1 ? Math.max(1, needed) : Math.max(2, needed);
-    const additions = Array.from({ length: pagesToAdd }, (_, offset) => ({
+    const additions = Array.from({ length: 2 }, (_, offset) => ({
       name: `Página ${count + offset + 1}`,
       type: "text",
       text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }

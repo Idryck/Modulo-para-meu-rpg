@@ -65,6 +65,16 @@ async function createDiary() {
     }
   });
   if (!result?.name) return;
+  if (!game.user.isGM && !game.user.can("JOURNAL_CREATE")) {
+    game.socket.emit(`module.${MODULE_ID}`, {
+      action: "createDiary",
+      userId: game.user.id,
+      name: result.name,
+      format: result.format
+    });
+    ui.notifications.info("Pedido de criação enviado ao Mestre.");
+    return;
+  }
   const ownership = { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, [game.user.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER };
   const pageName = result.format === "paper" ? "Página 1" : "Conteúdo";
   const journal = await JournalEntry.create({
@@ -196,6 +206,12 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       scroll?.classList.add("is-unrolling");
       window.setTimeout(() => scroll?.classList.remove("is-unrolling"), 650);
     }
+    if (context.format === "paper" && this._turning) {
+      const book = root?.querySelector(".diary-book");
+      book?.classList.add("is-turning");
+      window.setTimeout(() => book?.classList.remove("is-turning"), 450);
+      this._turning = false;
+    }
   }
 
   async #saveCurrentPage() {
@@ -220,6 +236,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     await this.#saveCurrentPage();
     if (this.pageIndex > 0) {
       this.pageIndex--;
+      this._turning = true;
       await this.#refresh();
     }
   }
@@ -228,6 +245,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     await this.#saveCurrentPage();
     if (this.pageIndex < this.journal.pages.size - 1) {
       this.pageIndex++;
+      this._turning = true;
       await this.#refresh();
     }
   }
@@ -318,6 +336,36 @@ Hooks.on("renderJournalDirectory", (_app, html) => {
 });
 
 Hooks.once("ready", () => {
+  game.socket.on(`module.${MODULE_ID}`, async payload => {
+    if (!game.user.isGM || payload?.action !== "createDiary") return;
+    const creator = game.users.get(payload.userId);
+    if (!creator || creator.isGM || !String(payload.name ?? "").trim()) return;
+    try {
+      await JournalEntry.create({
+        name: String(payload.name).trim().slice(0, 120),
+        ownership: {
+          default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,
+          [creator.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER
+        },
+        pages: [{
+          name: payload.format === "paper" ? "Página 1" : "Conteúdo",
+          type: "text",
+          text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }
+        }],
+        flags: {
+          [MODULE_ID]: {
+            isDiary: true,
+            format: ["stone", "paper", "papyrus"].includes(payload.format) ? payload.format : "paper",
+            creatorId: creator.id,
+            createdAt: Date.now()
+          }
+        }
+      });
+      ui.notifications.info(`Diário criado para ${creator.name}.`);
+    } catch (error) {
+      console.error("[Diário de Aventuras] Falha ao criar diário solicitado:", error);
+    }
+  });
   game.modules.get(MODULE_ID).api = {
     openLibrary: () => new DiaryLibraryApplication().render({ force: true }),
     createDiary,

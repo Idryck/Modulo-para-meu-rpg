@@ -2,7 +2,7 @@
   "id": "diario-rpg",
   "title": "Diário de Aventuras",
   "description": "Sistema independente de diários para jogadores e mestres, com armazenamento próprio, permissões individuais e suportes de pedra, livro e papiro.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "authors": [
     {
       "name": "Idryck"

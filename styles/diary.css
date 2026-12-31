@@ -25,15 +25,36 @@
 .diary-primary:hover { background:#5d4124; }
 .diary-library-list { display:grid; gap:8px; }
 .diary-library-item {
-  display:flex; align-items:center; gap:12px; width:100%; padding:11px;
-  text-align:left; border:1px solid #d4c7b2; border-radius:7px;
-  background:#f4eddf; color:#34291d; cursor:pointer;
+  display:flex; align-items:center; gap:11px; width:100%; min-height:62px;
+  padding:9px 12px; text-align:left;
+  border:1px solid #d8cbb7; border-radius:9px;
+  background:linear-gradient(135deg,#faf5eb,#f0e6d5);
+  color:#34291d; cursor:pointer;
+  box-shadow:0 2px 5px rgba(55,39,20,.06);
+  transition:background .16s ease,border-color .16s ease,transform .16s ease,box-shadow .16s ease;
 }
-.diary-library-item:hover { background:#e9dcc6; }
-.diary-item-icon { display:grid; place-items:center; width:42px; height:48px; border-radius:5px; background:#ded0b7; font-size:1.25rem; }
-.diary-item-details { display:grid; gap:4px; flex:1; }
-.diary-item-details small { color:#766b5d; }
-.diary-item-arrow { color:#8b795f; }
+.diary-library-item:hover {
+  background:linear-gradient(135deg,#fffaf0,#eadcc5);
+  border-color:#bda782; transform:translateY(-1px);
+  box-shadow:0 4px 10px rgba(55,39,20,.10);
+}
+.diary-item-icon {
+  flex:0 0 38px; display:grid; place-items:center;
+  width:38px; height:38px; border:1px solid rgba(92,68,39,.12);
+  border-radius:8px; background:#e7dcc8; color:#705333;
+  font-size:1rem; line-height:1;
+}
+.diary-item-icon.diary-format-stone { background:#d9dddd; color:#555d5f; }
+.diary-item-icon.diary-format-papyrus { background:#eee0b9; color:#876332; }
+.diary-item-icon.diary-format-paper { background:#e8dcc6; color:#76552e; }
+.diary-item-details { display:grid; gap:3px; flex:1; min-width:0; }
+.diary-item-details strong {
+  display:block; overflow:hidden; color:#3d3022;
+  font-family:Georgia,serif; font-size:.98rem; font-weight:600;
+  line-height:1.25; text-overflow:ellipsis; white-space:nowrap;
+}
+.diary-item-details small { color:#81735f; font-family:system-ui,sans-serif; font-size:.72rem; line-height:1.3; }
+.diary-item-arrow { flex:0 0 auto; margin-left:5px; color:#a18e70; font-size:.78rem; }
 .diary-empty { padding:42px 16px; text-align:center; border:1px dashed #c7b89f; border-radius:8px; }
 .diary-empty > i { font-size:2.3rem; color:#9c835f; }
 .diary-empty h3 { margin:10px 0 0; }

@@ -227,7 +227,6 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     await super._onRender(context, options);
     const root = this.element;
     this.#bindPageInputs();
-    root?.querySelector(".diary-content")?.focus({ preventScroll: true });
     if (context.format === "papyrus") {
       this.#animatePapyrus(root);
     }
@@ -352,7 +351,12 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       input.addEventListener("input", () => {
         if (input._paginationRunning) return;
         input._paginationRunning = true;
-        this.#paginateOverflow(input).finally(() => { input._paginationRunning = false; });
+        const task = this.#paginateOverflow(input);
+        const tracked = task.finally(() => {
+          input._paginationRunning = false;
+          if (this._paginationPromise === tracked) this._paginationPromise = null;
+        });
+        this._paginationPromise = tracked;
       });
     }
   }
@@ -552,24 +556,24 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
 
   async turnSpread(direction) {
     if (this._turnBusy) return;
-    const nextIndex = direction === "next" ? this.pageIndex + 2 : this.pageIndex - 2;
-    if (nextIndex < 0 || (direction === "next" && nextIndex >= this.journal.pages.size)) return;
     this._turnBusy = true;
-    await this.saveCurrentPage();
-    this._turnDirection = direction;
-    const book = this.element?.querySelector(".diary-book");
-    if (!book) {
-      this.pageIndex = nextIndex;
-      this._turnBusy = false;
-      await this.#refresh();
-      return;
-    }
-    const pages = this.journal.pages.contents;
-    const frontPage = direction === "next" ? pages[this.pageIndex + 1] : pages[this.pageIndex];
-    const backPage = direction === "next" ? pages[this.pageIndex + 2] : pages[this.pageIndex - 1];
-    book.classList.remove("turn-next", "turn-previous");
-    book.classList.add(direction === "next" ? "turn-next" : "turn-previous");
     try {
+      if (this._paginationPromise) await this._paginationPromise;
+      const nextIndex = direction === "next" ? this.pageIndex + 2 : this.pageIndex - 2;
+      if (nextIndex < 0 || (direction === "next" && nextIndex >= this.journal.pages.size)) return;
+      await this.saveCurrentPage();
+      this._turnDirection = direction;
+      const book = this.element?.querySelector(".diary-book");
+      if (!book) {
+        this.pageIndex = nextIndex;
+        await this.#refresh();
+        return;
+      }
+      const pages = this.journal.pages.contents;
+      const frontPage = direction === "next" ? pages[this.pageIndex + 1] : pages[this.pageIndex];
+      const backPage = direction === "next" ? pages[this.pageIndex + 2] : pages[this.pageIndex - 1];
+      book.classList.remove("turn-next", "turn-previous");
+      book.classList.add(direction === "next" ? "turn-next" : "turn-previous");
       await this.#animateMeshPage(
         book,
         plainText(frontPage?.text?.content ?? ""),
@@ -579,6 +583,9 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       );
       this.pageIndex = nextIndex;
       await this.#refresh();
+    } catch (error) {
+      console.error("[Diário de Aventuras] Falha ao virar página:", error);
+      ui.notifications.error("Não foi possível virar a página. Tente novamente.");
     } finally {
       this._turnBusy = false;
     }

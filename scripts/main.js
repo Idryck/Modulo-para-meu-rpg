@@ -1,5 +1,5 @@
 const MODULE_ID = "diario-rpg";
-const log = (...args) => console.info(\`[Diário de Aventuras]\`, ...args);
+const log = (...args) => console.info(`[Diário de Aventuras]`, ...args);
 
 function getRoot(html) {
   return html instanceof HTMLElement ? html : html?.[0] ?? null;
@@ -22,7 +22,7 @@ function plainText(html = "") {
 function textToHTML(text = "") {
   return String(text)
     .split(/\r?\n/)
-    .map(line => line.trim() ? \`<p>\${escapeHTML(line)}</p>\` : "<p><br></p>")
+    .map(line => line.trim() ? `<p>${escapeHTML(line)}</p>` : "<p><br></p>")
     .join("");
 }
 
@@ -42,7 +42,7 @@ async function createDiary() {
   const DialogV2 = foundry.applications.api.DialogV2;
   const result = await DialogV2.input({
     window: { title: "Criar novo diário" },
-    content: \`
+    content: `
       <div class="diary-create-form">
         <label>Nome do diário
           <input type="text" name="diaryName" placeholder="Diário de aventuras" required autofocus>
@@ -55,7 +55,7 @@ async function createDiary() {
           </select>
         </label>
         <p class="hint">O Mestre poderá visualizar todos os diários. Por padrão, este diário será privado para você e para o Mestre.</p>
-      </div>\`,
+      </div>`,
     ok: {
       label: "Criar diário",
       callback: (_event, button) => ({
@@ -85,7 +85,7 @@ async function createDiary() {
     }
   });
   if (journal) {
-    ui.notifications.info(\`Diário "\${journal.name}" criado.\`);
+    ui.notifications.info(`Diário "${journal.name}" criado.`);
     new DiaryApplication(journal).render({ force: true });
   }
 }
@@ -103,7 +103,7 @@ class DiaryLibraryApplication extends foundry.applications.api.HandlebarsApplica
   };
 
   static PARTS = {
-    main: { template: \`modules/\${MODULE_ID}/templates/library.hbs\` }
+    main: { template: `modules/${MODULE_ID}/templates/library.hbs` }
   };
 
   async _prepareContext() {
@@ -161,7 +161,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
   };
 
   static PARTS = {
-    main: { template: \`modules/\${MODULE_ID}/templates/diary.hbs\` }
+    main: { template: `modules/${MODULE_ID}/templates/diary.hbs` }
   };
 
   async _prepareContext() {
@@ -237,7 +237,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     await this.#saveCurrentPage();
     const number = this.journal.pages.size + 1;
     await this.journal.createEmbeddedDocuments("JournalEntryPage", [{
-      name: \`Página \${number}\`,
+      name: `Página ${number}`,
       type: "text",
       text: { content: "<p></p>", format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }
     }]);
@@ -252,11 +252,11 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       ui.notifications.info("Não há outros jogadores nesta mesa.");
       return;
     }
-    const choices = users.map(user => \`<label class="diary-share-user"><input type="checkbox" name="shareUser" value="\${user.id}" \${this.journal.testUserPermission(user, CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER) ? "checked" : ""}><span>\${foundry.utils.escapeHTML(user.name)}</span></label>\`).join("");
+    const choices = users.map(user => `<label class="diary-share-user"><input type="checkbox" name="shareUser" value="${user.id}" ${this.journal.testUserPermission(user, CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER) ? "checked" : ""}><span>${foundry.utils.escapeHTML(user.name)}</span></label>`).join("");
     const DialogV2 = foundry.applications.api.DialogV2;
     const selected = await DialogV2.prompt({
       window: { title: "Compartilhar diário" },
-      content: \`<div class="diary-share-list">\${choices}</div><p class="hint">Jogadores selecionados poderão visualizar este diário. O Mestre sempre poderá acessá-lo.</p>\`,
+      content: `<div class="diary-share-list">${choices}</div><p class="hint">Jogadores selecionados poderão visualizar este diário. O Mestre sempre poderá acessá-lo.</p>`,
       ok: {
         label: "Salvar compartilhamento",
         callback: (_event, button) => [...button.form.querySelectorAll('input[name="shareUser"]:checked')].map(input => input.value)
@@ -278,7 +278,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     if (!canEdit(this.journal)) return;
     const confirmed = await foundry.applications.api.DialogV2.confirm({
       window: { title: "Excluir diário" },
-      content: \`<p>Tem certeza de que deseja excluir <strong>\${foundry.utils.escapeHTML(this.journal.name)}</strong>? Esta ação não pode ser desfeita.</p>\`,
+      content: `<p>Tem certeza de que deseja excluir <strong>${foundry.utils.escapeHTML(this.journal.name)}</strong>? Esta ação não pode ser desfeita.</p>`,
       yes: { label: "Excluir" },
       no: { label: "Cancelar" }
     });

@@ -793,6 +793,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
 }
 
 Hooks.once("init", () => {
+  game.settings.register(MODULE_ID, "database", { scope: "world", config: false, type: Object, default: { diaries: {} } });
   log("Módulo inicializado.");
 });
 

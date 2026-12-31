@@ -521,8 +521,8 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     const rightInput = this.element?.querySelector(".diary-content-right");
     const pages = this.journal.pages.contents;
     const updates = [];
-    if (pages[this.pageIndex] && leftInput) {
-      leftInput.querySelectorAll("canvas.diary-drawing-layer").forEach(canvas => {
+    const prepareContent = input => {
+      input.querySelectorAll("canvas.diary-drawing-layer").forEach(canvas => {
         const image = document.createElement("img");
         image.src = canvas.toDataURL("image/png");
         image.alt = "Desenho";
@@ -530,20 +530,11 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
         image.style.height = "auto";
         canvas.replaceWith(image);
       });
-      updates.push(pages[this.pageIndex].update({ "text.content": leftInput.innerHTML }));
-    }
-    if (pages[this.pageIndex + 1] && rightInput) {
-      rightInput.querySelectorAll("canvas.diary-drawing-layer").forEach(canvas => {
-        const image = document.createElement("img");
-        image.src = canvas.toDataURL("image/png");
-        image.alt = "Desenho";
-        image.style.maxWidth = "100%";
-        image.style.height = "auto";
-        canvas.replaceWith(image);
-      });
-      updates.push(pages[this.pageIndex + 1].update({ "text.content": rightInput.innerHTML }));
-    }
-    await Promise.all(updates);
+      return input.innerHTML;
+    };
+    if (pages[this.pageIndex] && leftInput) pages[this.pageIndex].text.content = prepareContent(leftInput);
+    if (pages[this.pageIndex + 1] && rightInput) pages[this.pageIndex + 1].text.content = prepareContent(rightInput);
+    if ((pages[this.pageIndex] && leftInput) || (pages[this.pageIndex + 1] && rightInput)) await this.journal.persist();
   }
 
   async #refresh() {
@@ -768,7 +759,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
   }
 
   async deleteDiary() {
-    if (!canEdit(this.journal)) return;
+    if (!game.user.isGM && this.journal.permissionFor(game.user.id) < LEVEL.OWNER) return;
     const confirmed = await foundry.applications.api.DialogV2.confirm({
       window: { title: "Excluir diário" },
       content: `<p>Tem certeza de que deseja excluir <strong>${foundry.utils.escapeHTML(this.journal.name)}</strong>? Esta ação não pode ser desfeita.</p>`,

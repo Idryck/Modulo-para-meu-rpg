@@ -51,11 +51,11 @@
       <div class="diary-flip-leaf {{#if turning}}is-flipping{{/if}}">
         <div class="diary-flip-face diary-flip-front">
           <span class="diary-flip-text">{{flipFront}}</span>
-          <span class="diary-flip-number">{{#if (eq turnDirection "previous")}}{{leftNumber}}{{else}}{{rightNumber}}{{/if}}</span>
+          <span class="diary-flip-number">{{flipFrontNumber}}</span>
         </div>
         <div class="diary-flip-face diary-flip-back">
           <span class="diary-flip-text">{{flipBack}}</span>
-          <span class="diary-flip-number">{{#if (eq turnDirection "previous")}}{{rightNumber}}{{else}}{{rightNumber}}{{/if}}</span>
+          <span class="diary-flip-number">{{flipBackNumber}}</span>
         </div>
       </div>
     </section>

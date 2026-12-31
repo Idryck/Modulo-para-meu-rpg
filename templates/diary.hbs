@@ -15,8 +15,20 @@
   {{#if editable}}
     <nav class="diary-rich-toolbar" aria-label="Ferramentas de edição">
       <button type="button" data-action="insertImage" title="Inserir imagem"><i class="fa-regular fa-image"></i> Imagem</button>
+      <select data-diary-language title="Idioma Polyglot"></select>
+      <button type="button" data-action="applyLanguage" title="Marcar seleção com idioma">Polyglot</button>
+      <button type="button" data-format-command="table" title="Inserir tabela">Tabela</button>
+      <button type="button" data-format-command="undo" title="Desfazer (Ctrl+Z)">↶</button>
+      <button type="button" data-format-command="redo" title="Refazer (Ctrl+Shift+Z)">↷</button>
+      <select data-format-block title="Formato de texto"><option value="">Formato</option><option value="h1">Cabeçalho 1</option><option value="h2">Cabeçalho 2</option><option value="h3">Cabeçalho 3</option><option value="p">Parágrafo</option><option value="blockquote">Citação</option><option value="pre">Bloco de código</option></select>
+      <button type="button" data-format-command="bold"><b>B</b></button>
+      <button type="button" data-format-command="italic"><i>I</i></button>
+      <button type="button" data-format-command="underline"><u>U</u></button>
+      <button type="button" data-format-command="justifyLeft">←</button>
+      <button type="button" data-format-command="justifyCenter">↔</button>
+      <button type="button" data-format-command="justifyRight">→</button>
       <label title="Cor da letra">Cor <input type="color" data-diary-color value="#493820"></label>
-      <label title="Tamanho da letra">Tamanho <input type="range" data-diary-size min="10" max="40" value="16"><output>16 px</output></label>
+      <label title="Tamanho da letra">Tamanho <input type="range" data-diary-size min="5" max="40" value="16"><output>16 px</output></label>
       <button type="button" data-action="toggleDrawing" title="Desenhar com o mouse"><i class="fa-solid fa-pencil"></i> Desenhar</button>
     </nav>
   {{/if}}

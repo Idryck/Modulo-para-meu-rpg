@@ -30,16 +30,33 @@
       <div class="diary-papyrus-rod diary-papyrus-rod-bottom"></div>
     </section>
   {{else}}
-    <section class="diary-book">
-      <div class="diary-book-page diary-book-left">
-        <div class="diary-book-ornament">✦</div>
-        <span class="diary-book-page-number">{{pageNumber}}</span>
-        <p class="diary-book-caption">{{title}}</p>
+    <section class="diary-book {{#if turning}}turn-{{turnDirection}}{{/if}}">
+      <div class="diary-book-spread">
+        <article class="diary-book-page diary-book-left">
+          <div class="diary-book-page-inner">
+            <h3>{{leftName}}</h3>
+            <textarea class="diary-content diary-content-left" {{#unless editable}}readonly{{/unless}} placeholder="Página {{leftNumber}}...">{{leftContent}}</textarea>
+            <span class="diary-book-page-number">{{leftNumber}}</span>
+          </div>
+        </article>
+        <article class="diary-book-page diary-book-right">
+          <div class="diary-book-page-inner">
+            <h3>{{rightName}}</h3>
+            <textarea class="diary-content diary-content-right" {{#unless editable}}readonly{{/unless}} placeholder="Página {{rightNumber}}...">{{rightContent}}</textarea>
+            <span class="diary-book-page-number">{{rightNumber}}</span>
+          </div>
+        </article>
       </div>
-      <div class="diary-book-page diary-book-right">
-        <h3>{{pageName}}</h3>
-        <textarea class="diary-content" {{#unless editable}}readonly{{/unless}} placeholder="Comece a escrever sua história...">{{content}}</textarea>
-        <span class="diary-book-page-number">{{pageNumber}}</span>
+
+      <div class="diary-flip-leaf {{#if turning}}is-flipping{{/if}}">
+        <div class="diary-flip-face diary-flip-front">
+          <span class="diary-flip-text">{{flipFront}}</span>
+          <span class="diary-flip-number">{{#if (eq turnDirection "previous")}}{{leftNumber}}{{else}}{{rightNumber}}{{/if}}</span>
+        </div>
+        <div class="diary-flip-face diary-flip-back">
+          <span class="diary-flip-text">{{flipBack}}</span>
+          <span class="diary-flip-number">{{#if (eq turnDirection "previous")}}{{rightNumber}}{{else}}{{rightNumber}}{{/if}}</span>
+        </div>
       </div>
     </section>
   {{/if}}
@@ -47,10 +64,10 @@
   <footer class="diary-editor-footer">
     <div class="diary-page-navigation">
       {{#if (eq format "paper")}}
-        <button type="button" data-action="previousPage" {{#unless hasPrevious}}disabled{{/unless}} title="Página anterior"><i class="fa-solid fa-chevron-left"></i></button>
-        <span>Página {{pageNumber}} de {{pageCount}}</span>
-        <button type="button" data-action="nextPage" {{#unless hasNext}}disabled{{/unless}} title="Próxima página"><i class="fa-solid fa-chevron-right"></i></button>
-        {{#if editable}}<button type="button" data-action="addPage" title="Adicionar página"><i class="fa-solid fa-file-circle-plus"></i> Nova página</button>{{/if}}
+        <button type="button" data-action="previousPage" {{#unless hasPrevious}}disabled{{/unless}} title="Virar para trás"><i class="fa-solid fa-chevron-left"></i></button>
+        <span>Páginas {{leftNumber}}–{{rightNumber}} · Livro {{spreadNumber}} de {{spreadCount}}</span>
+        <button type="button" data-action="nextPage" {{#unless hasNext}}disabled{{/unless}} title="Virar para frente"><i class="fa-solid fa-chevron-right"></i></button>
+        {{#if editable}}<button type="button" data-action="addPage" title="Adicionar duas páginas"><i class="fa-solid fa-file-circle-plus"></i> Adicionar páginas</button>{{/if}}
       {{else}}
         <span>{{pageName}}</span>
       {{/if}}

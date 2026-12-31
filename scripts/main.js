@@ -408,6 +408,12 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
         }
       });
     });
+    root.querySelector("[data-format-block]")?.addEventListener("change", event => {
+      const editor=activeEditor(), tag=event.currentTarget.value;
+      if(!editor || !tag) return;
+      editor.focus(); document.execCommand("formatBlock", false, tag);
+      event.currentTarget.value="";
+    });
     root.querySelectorAll("[data-format-command]").forEach(button => button.addEventListener("click", () => {
       const editor = activeEditor(); if (!editor) return;
       editor.focus();
@@ -599,6 +605,12 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     const pages = this.journal.pages.contents;
     const updates = [];
     const prepareContent = input => {
+      input.querySelectorAll("span.polyglot-journal[data-polyglot-rendered='true']").forEach(span => {
+        span.textContent = span.dataset.polyglotOriginal ?? span.textContent;
+        delete span.dataset.polyglotRendered;
+        delete span.dataset.polyglotOriginal;
+        span.style.font = "";
+      });
       input.querySelectorAll("canvas.diary-drawing-layer").forEach(canvas => {
         const image = document.createElement("img");
         image.src = canvas.toDataURL("image/png");

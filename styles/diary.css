@@ -131,6 +131,7 @@
   min-height:300px;
   height:100%;
   padding:4px 0;
+  overflow:hidden;
   resize:none;
   color:#493820;
   background:transparent;

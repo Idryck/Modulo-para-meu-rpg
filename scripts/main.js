@@ -381,26 +381,101 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     if (!root || !canEdit(this.journal)) return;
     const color = root.querySelector("[data-diary-color]");
     const size = root.querySelector("[data-diary-size]");
+    const language = root.querySelector("[data-diary-language]");
+    const runes = root.querySelector("[data-action='applyLanguage']");
+    const activeEditor = () => this._activeEditor ?? root.querySelector(".diary-content[contenteditable=true]");
     color?.addEventListener("input", () => {
-      const editor = this._activeEditor ?? root.querySelector(".diary-content");
-      editor?.focus();
+      const editor = activeEditor(); if (!editor) return;
+      editor.focus(); document.execCommand("styleWithCSS", false, true);
       document.execCommand("foreColor", false, color.value);
     });
     size?.addEventListener("input", () => {
-      const editor = this._activeEditor ?? root.querySelector(".diary-content");
+      const editor = activeEditor();
       const output = size.parentElement?.querySelector("output");
       if (output) output.textContent = `${size.value} px`;
       if (!editor) return;
-      editor.focus();
-      document.execCommand("fontSize", false, "7");
+      editor.focus(); document.execCommand("fontSize", false, "7");
       editor.querySelectorAll('font[size="7"]').forEach(node => {
-        node.removeAttribute("size");
-        node.style.fontSize = `${size.value}px`;
+        node.removeAttribute("size"); node.style.fontSize = `${Math.max(5, Number(size.value))}px`;
       });
       size.title = `Tamanho: ${size.value}px`;
     });
     root.querySelectorAll(".diary-content[contenteditable=true]").forEach(editor => {
       editor.addEventListener("focus", () => { this._activeEditor = editor; });
+      editor.addEventListener("keydown", event => {
+        if ((event.ctrlKey || event.metaKey) && ["z","y"].includes(event.key.toLowerCase())) {
+          event.stopPropagation();
+        }
+      });
+    });
+    root.querySelectorAll("[data-format-command]").forEach(button => button.addEventListener("click", () => {
+      const editor = activeEditor(); if (!editor) return;
+      editor.focus();
+      const command = button.dataset.formatCommand;
+      if (command === "table") {
+        const rows = Math.max(1, Math.min(20, Number(prompt("Quantidade de linhas:", "2")) || 2));
+        const cols = Math.max(1, Math.min(10, Number(prompt("Quantidade de colunas:", "2")) || 2));
+        const table = document.createElement("table");
+        table.style.cssText = "width:100%;border-collapse:collapse;margin:8px 0";
+        for (let r=0;r<rows;r++) {
+          const tr=table.insertRow();
+          for(let c=0;c<cols;c++) {
+            const cell=document.createElement(r===0?"th":"td");
+            cell.contentEditable="true"; cell.textContent=r===0?`Coluna ${c+1}`:"";
+            cell.style.cssText="border:1px solid currentColor;padding:5px;min-width:5px";
+            tr.append(cell);
+          }
+        }
+        const sel=window.getSelection();
+        if(sel?.rangeCount) { const range=sel.getRangeAt(0); range.deleteContents(); range.insertNode(table); }
+        else editor.append(table);
+      } else if (command === "undo") document.execCommand("undo");
+      else if (command === "redo") document.execCommand("redo");
+      else if (command.startsWith("justify")) document.execCommand(command, false, null);
+      else if (["bold","italic","underline","strikeThrough"].includes(command)) document.execCommand(command);
+      else if (command.startsWith("formatBlock")) document.execCommand("formatBlock", false, command.split(":")[1]);
+    }));
+    if (language) {
+      const poly = game.polyglot;
+      const provider = poly?.provider ?? poly?.languageProvider;
+      const langs = provider?.languages ?? {};
+      const allowed = game.user.isGM ? Object.keys(langs) : [...(poly?.knownLanguages ?? []), ...(poly?.literateLanguages ?? [])];
+      language.replaceChildren(new Option("Idioma do trecho…", ""));
+      [...new Set(allowed)].forEach(key => {
+        const item=langs[key]; if(item) language.add(new Option(item.label || key, key));
+      });
+      root.querySelector("[data-action='applyLanguage']")?.addEventListener("click", () => {
+        const editor=activeEditor(), lang=language.value;
+        if(!editor || !lang) return;
+        editor.focus();
+        const selection=window.getSelection();
+        if(!selection?.rangeCount || selection.isCollapsed) {
+          ui.notifications.warn("Selecione primeiro o texto que deseja marcar com o idioma.");
+          return;
+        }
+        const span=document.createElement("span");
+        span.className="polyglot-journal"; span.dataset.language=lang;
+        span.dataset.tooltip=langs[lang]?.label || lang;
+        try { selection.getRangeAt(0).surroundContents(span); }
+        catch { const range=selection.getRangeAt(0); span.append(range.extractContents()); range.insertNode(span); }
+      });
+    }
+    root.querySelectorAll(".diary-content").forEach(editor => this.#renderPolyglot(editor));
+  }
+
+  #renderPolyglot(editor) {
+    const poly=game.polyglot;
+    if (!game.modules.get("polyglot")?.active || !poly?.provider) return;
+    editor.querySelectorAll("span.polyglot-journal[data-language]").forEach(span => {
+      const lang=span.dataset.language;
+      const known=poly.isLanguageKnown?.(lang) ?? poly.knownLanguages?.has(lang);
+      const understood=poly.isLanguageUnderstood?.(lang) ?? known;
+      if (game.user.isGM || known || understood) return;
+      if (span.dataset.polyglotRendered === "true") return;
+      span.dataset.polyglotOriginal=span.textContent;
+      span.textContent=poly.scrambleString(span.textContent, this.journal.id, lang);
+      span.style.font=poly._getFontStyle?.(lang) ?? "";
+      span.dataset.polyglotRendered="true";
     });
   }
 

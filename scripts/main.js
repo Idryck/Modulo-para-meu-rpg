@@ -376,6 +376,8 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     });
     size?.addEventListener("input", () => {
       const editor = this._activeEditor ?? root.querySelector(".diary-content");
+      const output = size.parentElement?.querySelector("output");
+      if (output) output.textContent = `${size.value} px`;
       if (!editor) return;
       editor.focus();
       document.execCommand("fontSize", false, "7");
@@ -394,16 +396,19 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     if (!canEdit(this.journal)) return;
     const editor = this._activeEditor ?? this.element?.querySelector(".diary-content");
     if (!editor) return;
-    const picker = new FilePicker({ type: "image", current: "assets/" });
-    const selected = await picker.browse();
-    const src = selected?.files?.[0];
-    if (!src) return;
-    editor.focus();
-    document.execCommand("insertImage", false, src);
-    editor.querySelectorAll("img").forEach(img => {
-      img.style.maxWidth = "100%";
-      img.style.height = "auto";
-    });
+    new FilePicker({
+      type: "image",
+      current: "assets/",
+      callback: src => {
+        if (!src) return;
+        editor.focus();
+        document.execCommand("insertImage", false, src);
+        editor.querySelectorAll("img").forEach(img => {
+          img.style.maxWidth = "100%";
+          img.style.height = "auto";
+        });
+      }
+    }).render(true);
   }
 
   toggleDrawing() {

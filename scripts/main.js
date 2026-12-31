@@ -33,7 +33,9 @@ function isDiary(entry) { return entry instanceof DiaryRecord; }
 function canRead(entry) { return entry?.permissionFor(game.user.id) >= LEVEL.VIEWER || game.user.isGM; }
 function canEdit(entry) { return entry?.permissionFor(game.user.id) >= LEVEL.EDITOR || game.user.isGM; }
 
-function rpc(action, data = {}) {
+async function rpc(action, data = {}) {
+  const payload = { action, userId: game.user.id, ...data };
+  if (game.user.isGM) return processGMRequest(payload);
   return new Promise((resolve, reject) => {
     const requestId = foundry.utils.randomID();
     const timer = window.setTimeout(() => {
@@ -41,7 +43,7 @@ function rpc(action, data = {}) {
       reject(new Error("O Mestre não respondeu à solicitação."));
     }, 15000);
     pendingRequests.set(requestId, { resolve, reject, timer });
-    game.socket.emit(`module.${MODULE_ID}`, { action, requestId, userId: game.user.id, ...data });
+    game.socket.emit(`module.${MODULE_ID}`, { ...payload, requestId });
   });
 }
 
@@ -802,54 +804,71 @@ Hooks.on("renderJournalDirectory", (_app, html) => {
   header.append(button);
 });
 
+async function processGMRequest(payload) {
+  const db = foundry.utils.deepClone(game.settings.get(MODULE_ID, "database") ?? { diaries: {} });
+  db.diaries ??= {};
+  const actor = game.users.get(payload.userId);
+  if (!actor) throw new Error("Jogador não encontrado.");
+  let diary;
+  if (payload.action === "create") {
+    if (!String(payload.name ?? "").trim()) throw new Error("Nome inválido.");
+    const id = foundry.utils.randomID();
+    const format = ["stone", "paper", "papyrus"].includes(payload.format) ? payload.format : "paper";
+    diary = {
+      id, name: String(payload.name).trim().slice(0, 120), format,
+      creatorId: actor.id, createdAt: Date.now(), ownership: { [actor.id]: LEVEL.OWNER },
+      pages: format === "paper"
+        ? [{ name: "Página 1", text: { content: "<p></p>" } }, { name: "Página 2", text: { content: "<p></p>" } }]
+        : [{ name: "Conteúdo", text: { content: "<p></p>" } }]
+    };
+    db.diaries[id] = diary;
+  } else {
+    diary = db.diaries[payload.diary?.id ?? payload.diaryId];
+    if (!diary) throw new Error("Diário não encontrado.");
+    const level = Number(diary.ownership?.[actor.id] ?? LEVEL.NONE);
+    if (payload.action === "save") {
+      if (!actor.isGM && level < LEVEL.EDITOR) throw new Error("Você não tem permissão para editar este diário.");
+      if (payload.diary.creatorId !== diary.creatorId) throw new Error("Proprietário inválido.");
+      diary.pages = payload.diary.pages;
+      diary.name = payload.diary.name;
+      diary.format = payload.diary.format;
+    } else if (payload.action === "permissions") {
+      if (!actor.isGM && level < LEVEL.OWNER) throw new Error("Somente o proprietário pode alterar permissões.");
+      diary.ownership = payload.ownership;
+      if (payload.name) diary.name = payload.name;
+    } else if (payload.action === "delete") {
+      if (!actor.isGM && level < LEVEL.OWNER) throw new Error("Somente o proprietário pode excluir este diário.");
+      delete db.diaries[payload.diaryId];
+      diary = null;
+    } else throw new Error("Operação desconhecida.");
+  }
+  await game.settings.set(MODULE_ID, "database", db);
+  return diary ? { diary } : { deleted: true };
+}
+
 Hooks.once("ready", () => {
   game.socket.on(`module.${MODULE_ID}`, async payload => {
     if (payload?.action === "response") {
       if (payload.to !== game.user.id) return;
-      const pending=pendingRequests.get(payload.requestId);
+      const pending = pendingRequests.get(payload.requestId);
       if (!pending) return;
-      window.clearTimeout(pending.timer); pendingRequests.delete(payload.requestId);
-      if (payload.ok) pending.resolve(payload.data); else pending.reject(new Error(payload.error ?? "Operação recusada."));
+      window.clearTimeout(pending.timer);
+      pendingRequests.delete(payload.requestId);
+      if (payload.ok) pending.resolve(payload.data);
+      else pending.reject(new Error(payload.error ?? "Operação recusada."));
       return;
     }
     if (!game.user.isGM || !payload?.requestId) return;
-    const respond=(ok,data,error)=>game.socket.emit(`module.${MODULE_ID}`,{action:"response",to:payload.userId,requestId:payload.requestId,ok,data,error});
     try {
-      const db=foundry.utils.deepClone(game.settings.get(MODULE_ID,"database") ?? {diaries:{}});
-      db.diaries ??= {};
-      const actor=game.users.get(payload.userId);
-      if (!actor) throw new Error("Jogador não encontrado.");
-      let diary;
-      if (payload.action==="create") {
-        if (!String(payload.name??"").trim()) throw new Error("Nome inválido.");
-        const id=foundry.utils.randomID(), format=["stone","paper","papyrus"].includes(payload.format)?payload.format:"paper";
-        diary={id,name:String(payload.name).trim().slice(0,120),format,creatorId:actor.id,createdAt:Date.now(),
-          ownership:{[actor.id]:LEVEL.OWNER},pages:format==="paper"?[
-            {name:"Página 1",text:{content:"<p></p>"}},{name:"Página 2",text:{content:"<p></p>"}}
-          ]:[{name:"Conteúdo",text:{content:"<p></p>"}}]};
-        db.diaries[id]=diary;
-      } else {
-        diary=db.diaries[payload.diary?.id ?? payload.diaryId];
-        if (!diary) throw new Error("Diário não encontrado.");
-        const level=Number(diary.ownership?.[actor.id]??LEVEL.NONE);
-        if (payload.action==="save") {
-          if (!actor.isGM && level<LEVEL.EDITOR) throw new Error("Você não tem permissão para editar este diário.");
-          if (payload.diary.creatorId!==diary.creatorId) throw new Error("Proprietário inválido.");
-          diary.pages=payload.diary.pages; diary.name=payload.diary.name; diary.format=payload.diary.format;
-        } else if (payload.action==="permissions") {
-          if (!actor.isGM && level<LEVEL.OWNER) throw new Error("Somente o proprietário pode alterar permissões.");
-          diary.ownership=payload.ownership;
-          if (payload.name) diary.name=payload.name;
-        } else if (payload.action==="delete") {
-          if (!actor.isGM && level<LEVEL.OWNER) throw new Error("Somente o proprietário pode excluir este diário.");
-          delete db.diaries[payload.diaryId]; diary=null;
-        } else throw new Error("Operação desconhecida.");
-      }
-      await game.settings.set(MODULE_ID,"database",db);
-      respond(true,diary?{diary}: {deleted:true});
-    } catch(error) {
-      console.error("[Diário de Aventuras] Operação recusada:",error);
-      respond(false,null,error.message);
+      const data = await processGMRequest(payload);
+      game.socket.emit(`module.${MODULE_ID}`, {
+        action: "response", to: payload.userId, requestId: payload.requestId, ok: true, data
+      });
+    } catch (error) {
+      console.error("[Diário de Aventuras] Operação recusada:", error);
+      game.socket.emit(`module.${MODULE_ID}`, {
+        action: "response", to: payload.userId, requestId: payload.requestId, ok: false, error: error.message
+      });
     }
   });
   game.modules.get(MODULE_ID).api = {

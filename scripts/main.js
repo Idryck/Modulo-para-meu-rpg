@@ -398,7 +398,8 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
           }
         }
 
-        const texture = cosine >= 0 ? front : back;
+        // O verso é propositalmente branco: evita o efeito de texto espelhado durante a virada.
+        const texture = cosine >= 0 ? front : null;
         for (let row = 0; row < rows; row++) {
           for (let col = 0; col < columns; col++) {
             const a = points[row * (columns + 1) + col];
@@ -420,7 +421,11 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
               ctx.save();
               ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.closePath(); ctx.clip();
               ctx.setTransform(dpr * A, dpr * E, dpr * C, dpr * F, dpr * G, dpr * H);
-              ctx.drawImage(texture, 0, 0, pageWidth, height);
+              if (texture) ctx.drawImage(texture, 0, 0, pageWidth, height);
+              else {
+                ctx.fillStyle = "#f4ead2";
+                ctx.fillRect(0, 0, pageWidth, height);
+              }
               ctx.restore();
             }
           }

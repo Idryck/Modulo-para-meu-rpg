@@ -211,6 +211,9 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       flipBack: this._turnDirection === "previous"
         ? (previousRight ? plainText(previousRight.text?.content ?? "") : "")
         : (nextLeft ? plainText(nextLeft.text?.content ?? "") : ""),
+      // Numeração impressa nas duas faces da folha que está sendo virada.
+      flipFrontNumber: this._turnDirection === "previous" ? this.pageIndex + 1 : this.pageIndex + 2,
+      flipBackNumber: this._turnDirection === "previous" ? this.pageIndex : this.pageIndex + 3,
       turnDirection: this._turnDirection,
       turning: this._turning,
       editable: canEdit(this.journal),

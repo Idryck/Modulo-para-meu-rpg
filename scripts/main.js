@@ -229,7 +229,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       turnDirection: this._turnDirection,
       turning: this._turning,
       editable: canEdit(this.journal),
-      canShare: canEdit(this.journal),
+      canShare: game.user.isGM || this.journal.permissionFor(game.user.id) >= LEVEL.OWNER,
       isGM: game.user.isGM,
       ownerName: this.journal.author?.name ?? "Autor desconhecido"
     };
@@ -741,7 +741,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
   }
 
   async shareDiary() {
-    if (!canEdit(this.journal)) return;
+    if (!game.user.isGM && this.journal.permissionFor(game.user.id) < LEVEL.OWNER) return;
     const users = game.users.filter(user => !user.isGM && user.id !== this.journal.creatorId);
     if (!users.length) {
       ui.notifications.info("Não há outros jogadores nesta mesa.");
@@ -760,9 +760,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     if (selected === null || selected === undefined) return;
     const ownership = { ...this.journal.ownership };
     for (const user of users) {
-      ownership[user.id] = selected.includes(user.id)
-        ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER
-        : CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE;
+      ownership[user.id] = selected.includes(user.id) ? LEVEL.VIEWER : LEVEL.NONE;
     }
     ownership[this.journal.creatorId] = LEVEL.OWNER;
     await this.journal.update({ ownership });
@@ -798,7 +796,7 @@ Hooks.once("init", () => {
   log("Módulo inicializado.");
 });
 
-Hooks.on("renderSidebarTab", (_app, html) => {
+Hooks.on("renderJournalDirectory", (_app, html) => {
   const root = getRoot(html);
   if (!root || root.querySelector("[data-diary-library-button]")) return;
   const header = root.querySelector(".directory-header") ?? root.querySelector(".header-actions");

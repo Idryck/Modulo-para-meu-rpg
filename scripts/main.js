@@ -229,9 +229,7 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     this.#bindPageInputs();
     root?.querySelector(".diary-content")?.focus({ preventScroll: true });
     if (context.format === "papyrus") {
-      const scroll = root?.querySelector(".diary-papyrus");
-      scroll?.classList.add("is-unrolling");
-      window.setTimeout(() => scroll?.classList.remove("is-unrolling"), 650);
+      this.#animatePapyrus(root);
     }
     if (context.format === "paper" && this._turning) {
       const book = root?.querySelector(".diary-book");
@@ -239,6 +237,111 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       window.setTimeout(() => book?.classList.remove("is-turning"), 450);
       this._turning = false;
     }
+  }
+
+  #animatePapyrus(root) {
+    const sheet = root?.querySelector(".diary-papyrus-sheet");
+    const canvas = sheet?.querySelector(".diary-papyrus-mesh");
+    if (!sheet || !canvas || sheet.dataset.opened === "true") return;
+    sheet.dataset.opened = "true";
+
+    const rect = sheet.getBoundingClientRect();
+    const width = Math.max(240, Math.round(rect.width));
+    const height = Math.max(300, Math.round(rect.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    const ctx = canvas.getContext("2d");
+    const texture = document.createElement("canvas");
+    texture.width = width * dpr;
+    texture.height = height * dpr;
+    const paper = texture.getContext("2d");
+    paper.scale(dpr, dpr);
+
+    const gradient = paper.createLinearGradient(0, 0, width, 0);
+    gradient.addColorStop(0, "#c8ad77");
+    gradient.addColorStop(.07, "#ead7a9");
+    gradient.addColorStop(.5, "#f0dfb8");
+    gradient.addColorStop(.94, "#e5d09f");
+    gradient.addColorStop(1, "#c8ad77");
+    paper.fillStyle = gradient;
+    paper.fillRect(0, 0, width, height);
+    for (let y = 4; y < height; y += 8) {
+      paper.fillStyle = "rgba(126,91,42,.10)";
+      paper.fillRect(0, y, width, 1.5);
+    }
+    paper.fillStyle = "#6b4e2c";
+    paper.textAlign = "center";
+    paper.font = "bold 20px Georgia";
+    paper.fillText(this.journal.pages.contents[0]?.name ?? "Papiro", width / 2, 42);
+    paper.strokeStyle = "rgba(125,91,47,.5)";
+    paper.beginPath(); paper.moveTo(28, 57); paper.lineTo(width - 28, 57); paper.stroke();
+    paper.textAlign = "left";
+    paper.font = "16px Georgia";
+    paper.fillStyle = "#4e3924";
+    const words = plainText(this.journal.pages.contents[0]?.text?.content ?? "").split(/\s+/);
+    let line = "", y = 88;
+    for (const word of words) {
+      const candidate = line ? line + " " + word : word;
+      if (paper.measureText(candidate).width > width - 60 && line) {
+        paper.fillText(line, 30, y);
+        line = word;
+        y += 27;
+        if (y > height - 30) break;
+      } else line = candidate;
+    }
+    if (line && y <= height - 30) paper.fillText(line, 30, y);
+
+    const columns = 28, rows = 30, duration = 850;
+    const started = performance.now();
+    const ease = t => 1 - Math.pow(1 - t, 3);
+    const drawTriangle = (points, source) => {
+      const [a,b,c] = points;
+      const sx = [a.u * width, b.u * width, c.u * width];
+      const sy = [a.v * height, b.v * height, c.v * height];
+      const det = sx[0]*(sy[1]-sy[2]) + sx[1]*(sy[2]-sy[0]) + sx[2]*(sy[0]-sy[1]);
+      if (Math.abs(det) < .001) return;
+      const A = (a.x*(sy[1]-sy[2]) + b.x*(sy[2]-sy[0]) + c.x*(sy[0]-sy[1])) / det;
+      const C = (a.x*(sx[2]-sx[1]) + b.x*(sx[0]-sx[2]) + c.x*(sx[1]-sx[0])) / det;
+      const E = (a.y*(sy[1]-sy[2]) + b.y*(sy[2]-sy[0]) + c.y*(sy[0]-sy[1])) / det;
+      const F = (a.y*(sx[2]-sx[1]) + b.y*(sx[0]-sx[2]) + c.y*(sx[1]-sx[0])) / det;
+      const G = a.x - A*sx[0] - C*sy[0], H = a.y - E*sx[0] - F*sy[0];
+      ctx.save();
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.lineTo(c.x,c.y); ctx.closePath(); ctx.clip();
+      ctx.setTransform(dpr*A,dpr*E,dpr*C,dpr*F,dpr*G,dpr*H);
+      ctx.drawImage(source,0,0,width,height);
+      ctx.restore();
+    };
+
+    const frame = now => {
+      const progress = ease(Math.min(1,(now-started)/duration));
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      ctx.clearRect(0,0,width,height);
+      const points = [];
+      for (let row=0; row<=rows; row++) {
+        const v=row/rows;
+        for (let col=0; col<=columns; col++) {
+          const u=col/columns;
+          const edgeCurl = Math.sin(u*Math.PI) * Math.sin(progress*Math.PI);
+          points.push({
+            x: u*width + edgeCurl*12,
+            y: v*height*progress + edgeCurl*(1-v)*18,
+            u,v
+          });
+        }
+      }
+      for (let row=0; row<rows; row++) {
+        for (let col=0; col<columns; col++) {
+          const a=points[row*(columns+1)+col], b=points[row*(columns+1)+col+1];
+          const c=points[(row+1)*(columns+1)+col], d=points[(row+1)*(columns+1)+col+1];
+          drawTriangle([a,b,c],texture);
+          drawTriangle([b,d,c],texture);
+        }
+      }
+      if (progress < 1) requestAnimationFrame(frame);
+      else canvas.remove();
+    };
+    requestAnimationFrame(frame);
   }
 
   #bindPageInputs() {

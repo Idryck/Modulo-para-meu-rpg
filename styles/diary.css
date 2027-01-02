@@ -235,3 +235,10 @@
 .diary-content span.polyglot-journal { border-bottom:1px dotted currentColor; }
 .diary-content span.polyglot-journal[data-polyglot-rendered="true"] { font-family:var(--polyglot-font,serif); }
 .diary-rich-toolbar button { min-width:28px; }
+
+/* Ferramenta borracha e seletor de cor */
+.diary-rich-toolbar [data-action="toggleEraser"].active { background:#cbb58e; box-shadow:inset 0 0 0 1px #76552e; }
+.diary-rich-toolbar label:has([data-diary-color]) { gap:7px; }
+.diary-rich-toolbar input[data-diary-color] { width:34px; height:28px; cursor:pointer; }
+.diary-drawing-layer[data-active="true"] { cursor:crosshair; }
+.diary-drawing-layer[data-tool="eraser"] { cursor:cell !important; }

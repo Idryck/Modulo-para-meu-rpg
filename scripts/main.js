@@ -243,6 +243,8 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     const root = this.element;
     this.#bindPageInputs();
     this.#bindRichTools();
+    // Polyglot também precisa ser aplicado a leitores sem permissão de edição.
+    root?.querySelectorAll(".diary-content").forEach(editor => this.#renderPolyglot(editor));
     if (context.format === "papyrus") {
       this.#animatePapyrus(root);
     }
@@ -486,18 +488,31 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
   }
 
   #renderPolyglot(editor) {
-    const poly=game.polyglot;
-    if (!game.modules.get("polyglot")?.active || !poly?.provider) return;
+    const poly = game.polyglot;
+    if (!game.modules.get("polyglot")?.active || !poly?.provider || !editor) return;
+
     editor.querySelectorAll("span.polyglot-journal[data-language]").forEach(span => {
-      const lang=span.dataset.language;
-      const known=poly.isLanguageKnown?.(lang) ?? poly.knownLanguages?.has(lang);
-      const understood=poly.isLanguageUnderstood?.(lang) ?? known;
-      if (game.user.isGM || known || understood) return;
-      if (span.dataset.polyglotRendered === "true") return;
-      span.dataset.polyglotOriginal=span.textContent;
-      span.textContent=poly.scrambleString(span.textContent, this.journal.id, lang);
-      span.style.font=poly._getFontStyle?.(lang) ?? "";
-      span.dataset.polyglotRendered="true";
+      // Never scramble the GM's view or a language the active player understands.
+      if (game.user.isGM) return;
+      const lang = span.dataset.language;
+      if (!lang || span.dataset.polyglotRendered === "true") return;
+
+      // Use Polyglot's own public language check. The method name is intentionally
+      // spelled as in Polyglot's API (knownOrUnderstood has a lowercase "k").
+      const understood = typeof poly.isLanguageknownOrUnderstood === "function"
+        ? poly.isLanguageknownOrUnderstood(lang)
+        : (poly.isLanguageKnown?.(lang) || poly.isLanguageUnderstood?.(lang));
+
+      // Respect provider-specific exceptions such as special/automatic languages.
+      const providerAllows = poly.provider.conditions?.(lang) ?? false;
+      if (understood || providerAllows) return;
+
+      const original = span.textContent ?? "";
+      span.dataset.polyglotOriginal = original;
+      span.textContent = poly.scrambleString(original, this.journal.id, lang);
+      span.dataset.tooltip = "????";
+      span.style.font = poly._getFontStyle(lang);
+      span.dataset.polyglotRendered = "true";
     });
   }
 

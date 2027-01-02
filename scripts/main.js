@@ -432,33 +432,67 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       editor.focus(); document.execCommand("formatBlock", false, tag);
       event.currentTarget.value="";
     });
-    root.querySelectorAll("[data-format-command]").forEach(button => button.addEventListener("click", () => {
-      const editor = activeEditor(); if (!editor) return;
-      editor.focus();
-      const command = button.dataset.formatCommand;
-      if (command === "table") {
-        const rows = Math.max(1, Math.min(20, Number(prompt("Quantidade de linhas:", "2")) || 2));
-        const cols = Math.max(1, Math.min(10, Number(prompt("Quantidade de colunas:", "2")) || 2));
-        const table = document.createElement("table");
-        table.style.cssText = "width:100%;border-collapse:collapse;margin:8px 0";
-        for (let r=0;r<rows;r++) {
-          const tr=table.insertRow();
-          for(let c=0;c<cols;c++) {
-            const cell=document.createElement(r===0?"th":"td");
-            cell.contentEditable="true"; cell.textContent=r===0?`Coluna ${c+1}`:"";
-            cell.style.cssText="border:1px solid currentColor;padding:5px;min-width:5px";
-            tr.append(cell);
+    root.querySelectorAll("[data-format-command]").forEach(button => {
+      // Keep the caret/selection inside the editable page when toolbar buttons are pressed.
+      button.addEventListener("mousedown", event => event.preventDefault());
+      button.addEventListener("click", () => {
+        const editor = activeEditor();
+        if (!editor) return;
+        const command = button.dataset.formatCommand;
+        editor.focus();
+
+        if (command === "table") {
+          // Insert a reliable starter table without browser prompt dialogs (often blocked
+          // inside Foundry's application window). The player can type directly into cells.
+          const table = document.createElement("table");
+          table.className = "diary-editor-table";
+          table.setAttribute("data-diary-table", "true");
+          table.style.cssText = "width:100%;border-collapse:collapse;margin:8px 0;table-layout:fixed";
+          for (let row = 0; row < 2; row++) {
+            const tr = document.createElement("tr");
+            for (let col = 0; col < 2; col++) {
+              const cell = document.createElement(row === 0 ? "th" : "td");
+              cell.style.cssText = "border:1px solid currentColor;padding:6px;min-width:5px;vertical-align:top";
+              cell.contentEditable = "true";
+              cell.textContent = row === 0 ? `Coluna ${col + 1}` : "";
+              tr.append(cell);
+            }
+            table.append(tr);
           }
+
+          const selection = window.getSelection();
+          let range = null;
+          if (selection?.rangeCount) {
+            const candidate = selection.getRangeAt(0);
+            if (editor.contains(candidate.startContainer) || candidate.startContainer === editor) {
+              range = candidate.cloneRange();
+            }
+          }
+          if (range) {
+            range.deleteContents();
+            range.insertNode(table);
+          } else {
+            editor.append(table);
+          }
+
+          const firstCell = table.querySelector("th, td");
+          if (firstCell) {
+            const caret = document.createRange();
+            caret.selectNodeContents(firstCell);
+            caret.collapse(false);
+            selection?.removeAllRanges();
+            selection?.addRange(caret);
+          }
+          editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }));
+          return;
         }
-        const sel=window.getSelection();
-        if(sel?.rangeCount) { const range=sel.getRangeAt(0); range.deleteContents(); range.insertNode(table); }
-        else editor.append(table);
-      } else if (command === "undo") document.execCommand("undo");
-      else if (command === "redo") document.execCommand("redo");
-      else if (command.startsWith("justify")) document.execCommand(command, false, null);
-      else if (["bold","italic","underline","strikeThrough"].includes(command)) document.execCommand(command);
-      else if (command.startsWith("formatBlock")) document.execCommand("formatBlock", false, command.split(":")[1]);
-    }));
+        if (command === "undo") document.execCommand("undo");
+        else if (command === "redo") document.execCommand("redo");
+        else if (command.startsWith("justify")) document.execCommand(command, false, null);
+        else if (["bold","italic","underline","strikeThrough"].includes(command)) document.execCommand(command);
+        else if (command.startsWith("formatBlock")) document.execCommand("formatBlock", false, command.split(":")[1]);
+      });
+    });
     if (language) {
       const poly = game.polyglot;
       const provider = poly?.provider ?? poly?.languageProvider;

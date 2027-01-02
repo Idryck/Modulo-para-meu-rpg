@@ -185,7 +185,8 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       deleteDiary: function(event, target) { return this.deleteDiary(event, target); },
       closeDiary: function(event, target) { return this.closeDiary(event, target); },
       insertImage: function(event, target) { return this.insertImage(event, target); },
-      toggleDrawing: function(event, target) { return this.toggleDrawing(event, target); }
+      toggleDrawing: function(event, target) { return this.toggleDrawing(event, target); },
+      toggleEraser: function(event, target) { return this.toggleEraser(event, target); }
     }
   };
 
@@ -384,10 +385,25 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
     const language = root.querySelector("[data-diary-language]");
     const runes = root.querySelector("[data-action='applyLanguage']");
     const activeEditor = () => this._activeEditor ?? root.querySelector(".diary-content[contenteditable=true]");
+    const savedSelections = new WeakMap();
+    root.querySelectorAll(".diary-content[contenteditable=true]").forEach(editor => {
+      editor.addEventListener("mouseup", () => {
+        const selection=window.getSelection();
+        if(selection?.rangeCount && editor.contains(selection.anchorNode)) savedSelections.set(editor, selection.getRangeAt(0).cloneRange());
+      });
+      editor.addEventListener("keyup", () => {
+        const selection=window.getSelection();
+        if(selection?.rangeCount && editor.contains(selection.anchorNode)) savedSelections.set(editor, selection.getRangeAt(0).cloneRange());
+      });
+    });
     color?.addEventListener("input", () => {
-      const editor = activeEditor(); if (!editor) return;
-      editor.focus(); document.execCommand("styleWithCSS", false, true);
-      document.execCommand("foreColor", false, color.value);
+      const editor=activeEditor(); if(!editor) return;
+      editor.focus();
+      const range=savedSelections.get(editor);
+      const selection=window.getSelection();
+      if(range && selection) { selection.removeAllRanges(); selection.addRange(range); }
+      document.execCommand("styleWithCSS", false, true);
+      if(!selection?.isCollapsed) document.execCommand("foreColor", false, color.value);
     });
     size?.addEventListener("input", () => {
       const editor = activeEditor();
@@ -519,11 +535,12 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       }
       canvas.dataset.active = "true";
       canvas.style.pointerEvents = "auto";
-      canvas.style.cursor = "crosshair";
+      canvas.style.cursor = canvas.dataset.tool === "eraser" ? "cell" : "crosshair";
     } else {
       canvas = document.createElement("canvas");
       canvas.className = "diary-drawing-layer";
       canvas.dataset.active = "true";
+      canvas.dataset.tool = "pen";
       const rect = editor.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.max(1, Math.round(rect.width * dpr));
@@ -545,15 +562,32 @@ class DiaryApplication extends foundry.applications.api.HandlebarsApplicationMix
       });
       canvas.addEventListener("pointermove", event => {
         if (!drawing) return;
-        const p = point(event); ctx.strokeStyle = this.element.querySelector("[data-diary-color]")?.value ?? "#30271d";
-        ctx.lineWidth = Number(this.element.querySelector("[data-diary-size]")?.value ?? 3);
+        const p = point(event);
+        const erasing = canvas.dataset.tool === "eraser";
+        ctx.globalCompositeOperation = erasing ? "destination-out" : "source-over";
+        ctx.strokeStyle = this.element.querySelector("[data-diary-color]")?.value ?? "#30271d";
+        ctx.lineWidth = Number(this.element.querySelector("[data-diary-size]")?.value ?? 3) * (erasing ? 2.5 : 1);
         ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineTo(p.x,p.y); ctx.stroke();
+        ctx.globalCompositeOperation = "source-over";
       });
       canvas.addEventListener("pointerup", () => { drawing = false; });
       canvas.addEventListener("pointercancel", () => { drawing = false; });
       editor.append(canvas);
     }
     this.element.querySelector('[data-action="toggleDrawing"]')?.classList.add("active");
+  }
+
+  toggleEraser() {
+    if (!canEdit(this.journal)) return;
+    const editor=this._activeEditor ?? this.element?.querySelector(".diary-content[contenteditable=true]");
+    const canvas=editor?.querySelector(".diary-drawing-layer");
+    if(!canvas || canvas.dataset.active !== "true") {
+      ui.notifications.warn("Ative o desenho antes de usar a borracha.");
+      return;
+    }
+    canvas.dataset.tool = canvas.dataset.tool === "eraser" ? "pen" : "eraser";
+    canvas.style.cursor = canvas.dataset.tool === "eraser" ? "cell" : "crosshair";
+    this.element.querySelector('[data-action="toggleEraser"]')?.classList.toggle("active", canvas.dataset.tool === "eraser");
   }
 
   async #paginateOverflow(input) {
